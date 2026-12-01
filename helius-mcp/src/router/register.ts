@@ -51,7 +51,7 @@ const TOOL_DESCRIPTIONS: Record<PublicToolName, ToolDescription> = {
     full: 'Ask Lana, the Helius Solana AI agent, a question that needs many chained lookups: why a transaction failed, slippage on a swap, where a wallet\'s funds came from or went, whether two wallets are connected. Costs 2,000 credits per call (lana-fast, default) or 10,000 (lana-thinking) on paid plans and takes seconds to minutes, so anything one data tool answers goes to that tool. Unless the user asked for Lana or agreed to the cost, tell them the cost and ask before calling. Use lana-thinking only when they ask for deeper analysis.',
   },
   expandResult: {
-    full: 'Expand a prior summary-first result by resultId: one section, item, or character range, a page, or the next page (continuation "next"). It re-runs the original action, so it costs that action\'s credits again. A resultId expires after 5 minutes, and a session keeps only its 10 most recent; after that, call the original tool again.',
+    full: 'Expand a prior summary-first result by resultId: one section, item, or character range, a page, or the next page (continuation "next"). A section, item, or range is read from the stored result at no cost; a page or the next page runs the original action again and costs its credits. A resultId expires after 5 minutes, and a session keeps only its 10 most recent; after that, call the original tool again.',
   },
 };
 

@@ -4,12 +4,15 @@ import type { StoredResult } from './types.js';
 /**
  * Cache of summary-first result handles, keyed by session and then by resultId.
  *
- * The stored payload is a *recipe* (public tool, action, params, continuation),
- * not the response data — `expandStoredResult` re-runs the action. That has two
- * consequences worth knowing before changing anything here:
+ * Each entry holds a *recipe* (public tool, action, params, continuation) and,
+ * unless it is over `MAX_STORED_TEXT_BYTES`, the response text itself.
+ * `expandStoredResult` reads sections, items, and ranges from that text, and
+ * re-runs the recipe only for a new page. That has two consequences worth
+ * knowing before changing anything here:
  *
- * 1. Entries are small (hundreds of bytes), so the practical memory bound is
- *    MAX_SESSIONS * MAX_RESULTS_PER_SESSION, not the byte caps.
+ * 1. Entries can be large, so the byte caps are what bound memory: at most
+ *    MAX_SESSIONS * MAX_PAYLOAD_BYTES_PER_SESSION (64 MB), and far less in
+ *    practice, since entries expire after RESULT_TTL_MS.
  * 2. A miss is recoverable — the caller is told to re-run the original action —
  *    so evicting aggressively is safe, but evicting *another session's* entries
  *    is not: it makes `expandResult` fail for a caller who did nothing wrong.
@@ -22,6 +25,11 @@ import type { StoredResult } from './types.js';
 
 const MAX_RESULTS_PER_SESSION = 10;
 const MAX_PAYLOAD_BYTES_PER_SESSION = 250 * 1024;
+/**
+ * Largest response kept with its entry. Under half the session cap, so two of
+ * the largest still fit; a larger response is stored as its recipe alone.
+ */
+export const MAX_STORED_TEXT_BYTES = 120 * 1024;
 /** Bounds total memory by capping distinct sessions, LRU-evicting whole buckets. */
 const MAX_SESSIONS = 256;
 const RESULT_TTL_MS = 5 * 60 * 1000;

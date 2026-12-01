@@ -33,6 +33,12 @@ export type ResultPayload = {
   recipe: ActionRecipe;
   continuation: ContinuationState;
   sectionHints?: string[];
+  /**
+   * The response as the action returned it, before any summary or truncation.
+   * Sections, items, and ranges are read from it. Left out when the response
+   * is larger than `MAX_STORED_TEXT_BYTES`; expanding then re-runs the recipe.
+   */
+  text?: string;
 };
 
 export type StoredResult = {
