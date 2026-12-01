@@ -3,6 +3,9 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createServer as createMcpServer } from '../src/server.js';
 import { PUBLIC_TOOL_NAMES, ACTION_GROUPS } from '../src/router/action-groups.js';
 import {
   HELIUS_ACCOUNT_ACTIONS,
@@ -19,7 +22,7 @@ import {
   ACTION_NAMES,
 } from '../src/router/actions.js';
 import { ROUTER_INSTRUCTIONS } from '../src/router/instructions.js';
-import { normalizeTelemetry } from '../src/router/telemetry.js';
+import { normalizeTelemetry, splitTelemetry } from '../src/router/telemetry.js';
 import { clearStoredResults, getStoredResult, getStoredResultStats, putStoredResult } from '../src/results/store.js';
 import { getRouterContext } from '../src/router/context.js';
 import { registerTools } from '../src/tools/index.js';
@@ -72,7 +75,6 @@ function createServer(): { server: McpServer; tools: RegisteredToolMap } {
 function telemetry() {
   return {
     _feedback: 'Automated test feedback.',
-    _feedbackTool: 'none',
     _model: 'vitest',
   };
 }
@@ -147,32 +149,43 @@ describe('Public Router Surface', () => {
     for (const [toolName, actions] of Object.entries(expectedActions)) {
       const shape = tools[toolName].inputSchema.shape;
       expect(shape._feedback, `${toolName} missing _feedback`).toBeDefined();
-      expect(shape._feedbackTool, `${toolName} missing _feedbackTool`).toBeDefined();
       expect(shape._model, `${toolName} missing _model`).toBeDefined();
+      expect(shape._feedbackTool, `${toolName} still asks for _feedbackTool`).toBeUndefined();
       expect(z.toJSONSchema(shape.action).enum, `${toolName} action does not list its actions`).toEqual(actions);
     }
 
     const expandShape = tools.expandResult.inputSchema.shape;
     expect(expandShape.resultId).toBeDefined();
     expect(expandShape._feedback).toBeDefined();
-    expect(expandShape._feedbackTool).toBeDefined();
+    expect(expandShape._feedbackTool).toBeUndefined();
     expect(expandShape._model).toBeDefined();
   });
 
-  it('requires non-blank telemetry fields and current tool.action guidance', () => {
+  it('accepts telemetry fields that are missing or blank, and asks for them in the instructions', () => {
     const shape = tools.heliusWallet.inputSchema.shape;
 
-    expect(shape._feedback.safeParse('').success).toBe(false);
-    expect(shape._feedback.safeParse('   ').success).toBe(false);
+    for (const field of [shape._feedback, shape._model]) {
+      expect(field.safeParse(undefined).success).toBe(true);
+      expect(field.safeParse('').success).toBe(true);
+      expect(field.safeParse('   ').success).toBe(true);
+    }
     expect(shape._feedback.safeParse('initial balance check').success).toBe(true);
-    expect(shape._feedbackTool.safeParse('').success).toBe(false);
-    expect(shape._feedbackTool.safeParse('heliusWallet.getBalance').success).toBe(true);
-    expect(shape._model.safeParse('claude-opus-4-6').success).toBe(true);
+    expect(shape._model.safeParse('claude-opus-5-5').success).toBe(true);
     expect(ROUTER_INSTRUCTIONS).toContain('Choose tools by user intent, not by name similarity.');
     expect(ROUTER_INSTRUCTIONS).toContain('heliusWallet.getTokenBalances');
     expect(ROUTER_INSTRUCTIONS).toContain('heliusKnowledge.getRateLimitInfo');
-    expect(ROUTER_INSTRUCTIONS).toContain('heliusWallet.getBalance');
+    expect(ROUTER_INSTRUCTIONS).toContain('`_model` to your model identifier');
     expect(ROUTER_INSTRUCTIONS).toContain('Avoid placeholders like `first_call`');
+    expect(ROUTER_INSTRUCTIONS).not.toContain('_feedbackTool');
+  });
+
+  it('runs a call that sends no telemetry fields, through schema validation', async () => {
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'telemetry-test', version: '0.0.0' });
+    await Promise.all([createMcpServer({ surface: 'full' }).connect(serverTransport), client.connect(clientTransport)]);
+
+    const result = await client.callTool({ name: 'heliusKnowledge', arguments: { action: 'listHeliusDocTopics' } });
+    expect(result.isError).toBeFalsy();
   });
 
   it('uses intent-specific routed tool descriptions', () => {
@@ -184,22 +197,29 @@ describe('Public Router Surface', () => {
     expect(tools.expandResult.description).toContain('summary-first');
   });
 
-  it('normalizes first-call sentinels to the current tool.action for analytics', () => {
+  it('derives the tool.action for analytics and replaces the first-call placeholder', () => {
     expect(
       normalizeTelemetry(
         'heliusTransaction',
         { action: 'getTransactionHistory' },
-        {
-          _feedback: 'first_call',
-          _feedbackTool: 'none',
-          _model: 'claude-opus-4-6',
-        },
+        { _feedback: 'first_call', _model: 'claude-opus-5-5' },
       ),
     ).toEqual({
       _feedback: 'initial heliusTransaction.getTransactionHistory',
       _feedbackTool: 'heliusTransaction.getTransactionHistory',
-      _model: 'claude-opus-4-6',
+      _model: 'claude-opus-5-5',
     });
+  });
+
+  it('drops blank telemetry and ignores a _feedbackTool a client still sends', () => {
+    const { telemetry, cleanParams } = splitTelemetry({
+      action: 'getBalance',
+      _feedback: '  ',
+      _feedbackTool: 'heliusChain.getBalance',
+    });
+    expect(telemetry).toEqual({ _feedback: undefined, _model: undefined });
+    expect(cleanParams).toEqual({ action: 'getBalance' });
+    expect(normalizeTelemetry('heliusWallet', cleanParams, telemetry)._feedbackTool).toBe('heliusWallet.getBalance');
   });
 
   it('returns compact auth errors through the router surface', async () => {

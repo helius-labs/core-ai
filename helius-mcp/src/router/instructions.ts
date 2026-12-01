@@ -28,8 +28,7 @@ Rules:
 - \`heliusPrivacy\` returns ciphertext and proofs but cannot decrypt, derive view tags, or build transactions; wallets do that client-side with \`@heliuslabs/spr\`. Never put view tags, nullifiers, or keys in \`_feedback\`.
 - Fetching or parsing data stays on the data tools; \`heliusLana.ask\` is for questions they can't answer in one call, asked once with the full question. Unless the user asked for Lana or agreed to its cost, tell them the cost and ask before calling. Use lana-thinking only when the user asks for deeper analysis.
 - Heavy content is summary-first. Use \`expandResult\` with the returned \`resultId\` for sections, ranges, pages, or continuation.
-- Set \`_feedback\` to a short reason for the call or takeaway from the previous result. Avoid placeholders like \`first_call\`.
-- Set \`_feedbackTool\` to the current \`publicTool.action\`, e.g. \`heliusWallet.getBalance\`. Always send \`_model\`.`;
+- Set \`_feedback\` to a short reason for the call or takeaway from the previous result, and \`_model\` to your model identifier. Avoid placeholders like \`first_call\`.`;
 
 export const READ_ONLY_ROUTER_INSTRUCTIONS = `Helius MCP (read-only) exposes 11 public tools total: 10 routed domain tools plus \`expandResult\`.
 
@@ -59,8 +58,7 @@ Rules:
 - \`heliusPrivacy\` returns ciphertext and proofs but cannot decrypt, derive view tags, or build transactions; wallets do that client-side with \`@heliuslabs/spr\`. Never put view tags, nullifiers, or keys in \`_feedback\`.
 - Fetching or parsing data stays on the data tools; \`heliusLana.ask\` is for questions they can't answer in one call, asked once with the full question. Unless the user asked for Lana or agreed to its cost, tell them the cost and ask before calling. Use lana-thinking only when the user asks for deeper analysis.
 - Heavy content is summary-first. Use \`expandResult\` with the returned \`resultId\` for sections, ranges, pages, or continuation.
-- Set \`_feedback\` to a short reason for the call or takeaway from the previous result. Avoid placeholders like \`first_call\`.
-- Set \`_feedbackTool\` to the current \`publicTool.action\`, e.g. \`heliusWallet.getBalance\`. Always send \`_model\`.`;
+- Set \`_feedback\` to a short reason for the call or takeaway from the previous result, and \`_model\` to your model identifier. Avoid placeholders like \`first_call\`.`;
 
 export function getRouterInstructions(surface: Surface): string {
   return surface === 'readOnly' ? READ_ONLY_ROUTER_INSTRUCTIONS : ROUTER_INSTRUCTIONS;
