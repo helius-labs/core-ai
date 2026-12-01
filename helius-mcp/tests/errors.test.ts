@@ -64,6 +64,7 @@ describe('isAddressError', () => {
     'Invalid param: address',
     'Invalid pubkey format',
     'Validation Error occurred',
+    'Expected base58-encoded address string of length in the range [32, 44]. Actual length: 12.',
   ])('returns true for: %s', (msg) => {
     expect(isAddressError(msg)).toBe(true);
   });

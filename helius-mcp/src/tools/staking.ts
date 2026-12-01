@@ -40,7 +40,7 @@ export function registerStakingTools(registry: ActionRegistry) {
         const helius = getHeliusClient(ctx);
 
         // Pre-flight balance check — need amount + ~0.01 SOL for rent + fees
-        const balanceResult = await helius.getBalance(walletAddress);
+        const balanceResult = await helius.getBalance(address(walletAddress));
         const balanceLamports = BigInt(balanceResult.value);
         const stakeLamports = BigInt(Math.round(amount * 1_000_000_000));
         const reserveLamports = 10_000_000n; // ~0.01 SOL for rent-exempt reserve + fees

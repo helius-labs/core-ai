@@ -127,7 +127,8 @@ export function registerWebhookTools(registry: ActionRegistry) {
           webhookURL,
           webhookType,
           accountAddresses,
-          transactionTypes
+          // The SDK requires transactionTypes; omitting it means all types.
+          transactionTypes: transactionTypes ?? ['ANY'],
         });
 
         return mcpText(`✅ **Webhook Created**\n\n**ID:** ${webhook.webhookID}\n**URL:** ${webhook.webhookURL}\n**Monitoring:** ${accountAddresses.length} address(es)`);

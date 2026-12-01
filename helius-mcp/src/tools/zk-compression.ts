@@ -748,9 +748,6 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
           if (sig.blockTime) lines.push(`   Time: ${new Date(sig.blockTime * 1000).toISOString()}`);
           if (sig.error) lines.push(`   **Error:** ${sig.error}`);
         });
-        if (val.cursor) {
-          lines.push('', `**Next cursor:** \`${val.cursor}\``);
-        }
         return mcpText(lines.join('\n'));
       } catch (err) {
         return handleToolError(err, 'Error fetching latest non-voting signatures');

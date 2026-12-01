@@ -248,8 +248,10 @@ export function registerWalletTools(registry: ActionRegistry) {
       const ctx = contextFromExtra(extra);
       if (!hasApiKey(ctx)) return noApiKeyResponse();
 
-      const err = validateEnum(tokenAccounts, ['none', 'balanceChanged', 'all'], 'Wallet History Error', 'tokenAccounts');
+      const tokenAccountModes = ['none', 'balanceChanged', 'all'] as const;
+      const err = validateEnum(tokenAccounts, tokenAccountModes, 'Wallet History Error', 'tokenAccounts');
       if (err) return err;
+      const tokenAccountMode = tokenAccounts as (typeof tokenAccountModes)[number];
 
       try {
         const client = getHeliusClient(ctx);
@@ -259,7 +261,7 @@ export function registerWalletTools(registry: ActionRegistry) {
           before,
           after,
           type,
-          tokenAccounts,
+          tokenAccounts: tokenAccountMode,
         });
 
         const transactions = data.data;

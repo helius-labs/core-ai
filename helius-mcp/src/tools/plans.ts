@@ -257,11 +257,19 @@ export function registerPlanTools(registry: ActionRegistry) {
         }
         const planName = planInfo?.name ?? planKey;
 
-        // Credit info
-        const totalCredits = details.subscriptionPlanDetails?.totalCredits ?? 0;
-        const usedCredits = details.subscriptionPlanDetails?.usedCredits ?? 0;
-        const remainingCredits = totalCredits - usedCredits;
-        const usedPct = totalCredits > 0 ? ((usedCredits / totalCredits) * 100).toFixed(1) : '0.0';
+        // Credit info — same arithmetic as `helius status` in helius-cli
+        const usage = details.creditsUsage;
+        const creditLines: string[] = [];
+        if (usage) {
+          const totalCredits = usage.remainingCredits + usage.totalCreditsUsed;
+          const usedPct = totalCredits > 0 ? ((usage.totalCreditsUsed / totalCredits) * 100).toFixed(1) : '0.0';
+          creditLines.push(`- **Remaining:** ${usage.remainingCredits.toLocaleString()} / ${totalCredits.toLocaleString()} (${usedPct}% used)`);
+          if (usage.remainingPrepaidCredits > 0 || usage.prepaidCreditsUsed > 0) {
+            creditLines.push(`- **Prepaid:** ${usage.remainingPrepaidCredits.toLocaleString()} remaining (${usage.prepaidCreditsUsed.toLocaleString()} used)`);
+          }
+        } else {
+          creditLines.push(`- Credit usage is not available for this project.`);
+        }
 
         // Tool eligibility
         const eligibility = computeToolEligibility(planKey);
@@ -272,7 +280,7 @@ export function registerPlanTools(registry: ActionRegistry) {
           `**Plan:** ${planName}`,
           ``,
           `### Credits`,
-          `- **Remaining:** ${remainingCredits.toLocaleString()} / ${totalCredits.toLocaleString()} (${usedPct}% used)`,
+          ...creditLines,
           ``,
           `### Gated Tool Eligibility`,
           `All Agent-tier tools are available on every plan.`,
