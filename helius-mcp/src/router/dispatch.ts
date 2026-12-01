@@ -1,6 +1,6 @@
-import { getStoredResult, putStoredResult } from '../results/store.js';
+import { getStoredResult, MAX_STORED_TEXT_BYTES, putStoredResult } from '../results/store.js';
 import type { ContinuationHint, ContinuationState, StoredResult } from '../results/types.js';
-import { callActionHandler, type ActionHandlerResponse } from './action-handlers.js';
+import { callActionHandler, getActionHandlers, type ActionHandlerResponse } from './action-handlers.js';
 import { getActionCatalogEntry } from './catalog.js';
 import { getRouterContext } from './context.js';
 import type { RoutedPublicToolName } from './action-groups.js';
@@ -59,7 +59,17 @@ function buildActionParams(input: Record<string, unknown>): Record<string, unkno
   return merged;
 }
 
-function detectContinuation(params: Record<string, unknown>, hint?: ContinuationHint): ContinuationState {
+/** Whether an action pages by number: its schema takes `page`. */
+function pagesByNumber(action: ActionName): boolean {
+  const schema = getActionHandlers().get(action)?.inputSchema;
+  return typeof schema === 'object' && schema !== null && 'page' in schema;
+}
+
+function detectContinuation(
+  action: ActionName,
+  params: Record<string, unknown>,
+  hint?: ContinuationHint,
+): ContinuationState {
   // Prefer structured metadata emitted by the handler over parsing its output.
   if (hint) {
     if (hint.kind === 'paginationToken') {
@@ -84,8 +94,10 @@ function detectContinuation(params: Record<string, unknown>, hint?: Continuation
   }
 
   // Page-based pagination is param-driven (not output-parsed), so it stays here.
-  if (typeof params.page === 'number') {
-    return { model: 'page', nextPage: params.page + 1 };
+  // An action that pages by number defaults to page 1 when no page was passed.
+  if (pagesByNumber(action)) {
+    const page = typeof params.page === 'number' ? params.page : 1;
+    return { model: 'page', nextPage: page + 1 };
   }
 
   return { model: 'none' };
@@ -109,6 +121,7 @@ function buildAvailableExpansions(
 
   if (continuation.model === 'page') {
     expansions.add('page');
+    expansions.add('continuation');
   }
 
   if (continuation.model === 'transactionHistory' && continuation.next) {
@@ -131,8 +144,12 @@ function buildStoredResult(
   const replayParams = Object.fromEntries(
     Object.entries(params).filter(([key]) => !entry.replayOmitParams.includes(key)),
   );
-  const continuation = detectContinuation(replayParams, hint);
+  const continuation = detectContinuation(entry.action, replayParams, hint);
   const sectionHints = collectSectionHints(text);
+  // The response itself is kept so sections, items, and ranges come from it,
+  // without running the action again. A response too large to keep is the
+  // exception: expanding it re-runs the action, as every expansion once did.
+  const keepText = Buffer.byteLength(text, 'utf8') <= MAX_STORED_TEXT_BYTES;
   const stored = putStoredResult({
     kind: entry.responseFamily,
     ownerSessionKey,
@@ -148,6 +165,7 @@ function buildStoredResult(
       },
       continuation,
       sectionHints,
+      ...(keepText ? { text } : {}),
     },
   });
 
@@ -182,7 +200,7 @@ function normalizeSuccessResponse(
     && (requestedDetail === 'summary' || size > limit);
 
   if (needsHandle) {
-    const stored = buildStoredResult(entry, publicTool, params, summaryText, fullText, ownerSessionKey, hint);
+    const stored = buildStoredResult(entry, publicTool, params, summaryText, baseText, ownerSessionKey, hint);
     return mcpResultHandle(summaryText, stored.resultId, stored.availableExpansions, {
       family: entry.responseFamily,
       action: entry.action,
@@ -318,43 +336,46 @@ export async function dispatchRoutedTool(
   return executeActionViaRouter(publicTool, action, actionParams, requestedDetail, extra, true, surface);
 }
 
-function applyContinuation(params: Record<string, unknown>, stored: StoredResult, continuation?: string): Record<string, unknown> {
-  if (!continuation) {
-    return params;
+/** Whether a stored result knows how to fetch the page after it. */
+function hasNextPage(stored: StoredResult): boolean {
+  const continuation = stored.payload.continuation;
+  return (continuation.model === 'transactionHistory' && continuation.next !== undefined)
+    || (continuation.model === 'page' && continuation.nextPage !== undefined);
+}
+
+function applyNextPage(params: Record<string, unknown>, stored: StoredResult): Record<string, unknown> {
+  const continuation = stored.payload.continuation;
+  if (continuation.model === 'transactionHistory' && continuation.next) {
+    const next = continuation.next;
+    return next.kind === 'signaturesQuick'
+      ? { ...params, before: next.nextBefore }
+      : { ...params, paginationToken: next.paginationToken };
   }
-
-  if (continuation !== 'next') {
-    return {
-      ...params,
-      continuation,
-    };
+  if (continuation.model === 'page' && continuation.nextPage !== undefined) {
+    return { ...params, page: continuation.nextPage };
   }
-
-  if (stored.payload.continuation.model === 'transactionHistory' && stored.payload.continuation.next) {
-    const next = stored.payload.continuation.next;
-    if (next.kind === 'signaturesQuick') {
-      return {
-        ...params,
-        before: next.nextBefore,
-      };
-    }
-
-    return {
-      ...params,
-      paginationToken: next.paginationToken,
-    };
-  }
-
-  if (stored.payload.continuation.model === 'page' && stored.payload.continuation.nextPage !== undefined) {
-    return {
-      ...params,
-      page: stored.payload.continuation.nextPage,
-    };
-  }
-
   return params;
 }
 
+/** The part of a result an expansion asks for: a section, then an item, then a character range. */
+function selectFromResult(text: string, params: Record<string, unknown>): string {
+  return applyRangeSelection(
+    applyItemSelection(
+      applySectionSelection(text, typeof params.section === 'string' ? params.section : undefined),
+      typeof params.item === 'number' ? params.item : undefined,
+    ),
+    typeof params.range === 'string' ? params.range : undefined,
+  );
+}
+
+/**
+ * Expand a stored result.
+ *
+ * A section, item, or range of the result is read from the stored response, so
+ * it costs nothing and shows exactly what the summary came from. Only a new
+ * page (`page`, or `continuation: "next"`) runs the action again, as does any
+ * expansion of a response that was too large to keep.
+ */
 export async function expandStoredResult(
   params: Record<string, unknown>,
   extra: unknown,
@@ -377,54 +398,72 @@ export async function expandStoredResult(
 
   // Stored recipes are never destructive writes, but a handle stored by a
   // fuller surface sharing this process must not run an action this one hides.
-  const recipeEntry = getActionCatalogEntry(stored.payload.recipe.action);
-  if (!isOnSurface(recipeEntry, surface)) {
-    return mcpErrorCompact(surfaceRefusal(recipeEntry.action), {
+  const recipe = stored.payload.recipe;
+  const entry = getActionCatalogEntry(recipe.action);
+  if (!isOnSurface(entry, surface)) {
+    return mcpErrorCompact(surfaceRefusal(entry.action), {
       code: 'NOT_ON_SURFACE',
-      action: recipeEntry.action,
+      action: entry.action,
       surface,
     });
   }
 
-  let nextParams = {
-    ...stored.payload.recipe.params,
-  };
-  for (const param of getStrippedParams(recipeEntry, surface)) {
-    delete nextParams[param];
+  const continuation = params.continuation;
+  const page = typeof params.page === 'number' ? params.page : undefined;
+  if (continuation !== undefined && continuation !== 'next') {
+    return mcpErrorCompact('continuation takes only "next".', { code: 'INVALID_EXPANSION', resultId });
   }
-
-  if (typeof params.page === 'number') {
-    nextParams.page = params.page;
+  if (page !== undefined && continuation !== undefined) {
+    return mcpErrorCompact('Pass page or continuation "next", not both.', { code: 'INVALID_EXPANSION', resultId });
   }
-  nextParams = applyContinuation(nextParams, stored, typeof params.continuation === 'string' ? params.continuation : undefined);
+  if (page !== undefined && stored.payload.continuation.model !== 'page') {
+    const hint = hasNextPage(stored) ? ' Use continuation "next" for the next page.' : '';
+    return mcpErrorCompact(`${recipe.action} does not page by number.${hint}`, { code: 'NO_PAGES', resultId });
+  }
+  if (continuation === 'next' && !hasNextPage(stored)) {
+    return mcpErrorCompact('This result has no next page.', { code: 'NO_NEXT_PAGE', resultId });
+  }
 
   const requestedDetail = (params.detail === 'summary' || params.detail === 'standard' || params.detail === 'full')
     ? params.detail
     : 'full';
+  const fetchesNewPage = page !== undefined || continuation === 'next';
+
+  if (!fetchesNewPage && stored.payload.text !== undefined) {
+    return mcpText(buildTextVariant(entry.responseFamily, requestedDetail, selectFromResult(stored.payload.text, params)), {
+      action: recipe.action,
+      family: stored.kind,
+      resultId,
+      detail: requestedDetail,
+      source: 'stored',
+    });
+  }
+
+  let nextParams = { ...recipe.params };
+  for (const param of getStrippedParams(entry, surface)) {
+    delete nextParams[param];
+  }
+  if (page !== undefined) {
+    nextParams.page = page;
+  } else if (continuation === 'next') {
+    nextParams = applyNextPage(nextParams, stored);
+  }
 
   try {
-    const rawResponse = await runOnSurface(surface, () => callActionHandler(stored.payload.recipe.action, nextParams, extra));
+    const rawResponse = await runOnSurface(surface, () => callActionHandler(recipe.action, nextParams, extra));
     const rawText = toPlainText(rawResponse);
     if (rawResponse.isError) {
       return mcpErrorCompact(compactErrorText(rawText), {
         code: 'EXPAND_FAILED',
-        action: stored.payload.recipe.action,
+        action: recipe.action,
       });
     }
 
-    const selected = applyRangeSelection(
-      applyItemSelection(
-        applySectionSelection(rawText, typeof params.section === 'string' ? params.section : undefined),
-        typeof params.item === 'number' ? params.item : undefined,
-      ),
-      typeof params.range === 'string' ? params.range : undefined,
-    );
-
-    const entry = getActionCatalogEntry(stored.payload.recipe.action);
-    if (params.continuation === 'next' || typeof params.page === 'number') {
+    const selected = selectFromResult(rawText, params);
+    if (fetchesNewPage) {
       return normalizeSuccessResponse(
         entry,
-        stored.payload.recipe.publicTool,
+        recipe.publicTool,
         nextParams,
         selected,
         requestedDetail,
@@ -434,15 +473,15 @@ export async function expandStoredResult(
       );
     }
 
-    const rendered = buildTextVariant(entry.responseFamily, requestedDetail, selected);
-    return mcpText(rendered, {
-      action: stored.payload.recipe.action,
+    return mcpText(buildTextVariant(entry.responseFamily, requestedDetail, selected), {
+      action: recipe.action,
       family: stored.kind,
       resultId,
       detail: requestedDetail,
+      source: 'replayed',
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return mcpErrorCompact(message, { code: 'EXPAND_HANDLER_ERROR', action: stored.payload.recipe.action });
+    return mcpErrorCompact(message, { code: 'EXPAND_HANDLER_ERROR', action: recipe.action });
   }
 }
