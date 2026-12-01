@@ -94,7 +94,7 @@ The 11 routed domain tools share a common shape:
 - `action` — the Helius action name to run, such as `getBalance` or `createWebhook`
 - domain-specific params — for example `address`, `signatures`, or `webhookURL`
 - optional `detail` — `summary`, `standard`, or `full`
-- telemetry fields — `_feedback`, `_feedbackTool`, `_model`
+- optional telemetry fields — `_feedback` (why the call is being made) and `_model` (the model's identifier). A call without them still runs
 
 Each routed tool's description lists its actions with their required parameters and what they cost or change, and every parameter an action takes is a described top-level field.
 
@@ -107,7 +107,6 @@ Each routed tool takes an `action` field with the Helius action name:
     "action": "getBalance",
     "address": "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
     "_feedback": "initial balance check",
-    "_feedbackTool": "heliusWallet.getBalance",
     "_model": "your-model-id"
   }
 }
