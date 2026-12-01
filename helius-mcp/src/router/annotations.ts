@@ -36,7 +36,7 @@ export const TOOL_TITLES: Record<PublicToolName, string> = {
  * Only the surface's actions count, with any params the surface strips
  * removed, so every tool on the read-only surface is read-only.
  *
- * `expandResult` only re-runs stored recipes, and only read or non-destructive
+ * `expandResult` only reads stored responses or re-runs stored recipes, and only read or non-destructive
  * actions with their side-effect params removed can be stored (enforced by the
  * catalog validator), so it is read-only.
  */

@@ -7,7 +7,8 @@ import { registerTools } from '../src/tools/index.js';
 import { PUBLIC_TOOL_NAMES } from '../src/router/action-groups.js';
 import { ACTION_CATALOG } from '../src/router/catalog.js';
 import { dispatchRoutedTool, expandStoredResult } from '../src/router/dispatch.js';
-import { clearStoredResults } from '../src/results/store.js';
+import { clearStoredResults, getStoredResult } from '../src/results/store.js';
+import { getRouterContext } from '../src/router/context.js';
 import { callActionHandler } from '../src/router/action-handlers.js';
 
 vi.mock('../src/router/action-handlers.js', async (importOriginal) => {
@@ -112,11 +113,15 @@ describe('expandResult never replays a write', () => {
     const resultId = first.content[0].text.match(/resultId:\s+([^\n]+)/)?.[1]?.trim();
     expect(resultId, 'recommendStack should return a handle in summary detail').toBeTruthy();
 
-    handler.mockResolvedValueOnce({ content: [{ type: 'text', text: 'full catalog' }] });
-    await expandStoredResult({ resultId }, {});
+    // Expanding reads the stored response, so nothing runs at all.
+    handler.mockClear();
+    const expanded = await expandStoredResult({ resultId }, {});
+    expect(expanded.isError).toBeFalsy();
+    expect(handler).not.toHaveBeenCalled();
 
-    const replayed = handler.mock.calls.at(-1)![1];
-    expect(replayed).not.toHaveProperty('remember');
-    expect(replayed).toMatchObject({ description: 'a trading bot', budget: 'developer' });
+    // The recipe, which a page or an oversized response would replay, has no remember.
+    const recipe = getStoredResult(resultId!, getRouterContext({}).sessionKey)!.payload.recipe;
+    expect(recipe.params).not.toHaveProperty('remember');
+    expect(recipe.params).toMatchObject({ description: 'a trading bot', budget: 'developer' });
   });
 });

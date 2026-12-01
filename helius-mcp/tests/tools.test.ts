@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -150,7 +151,7 @@ describe('Public Router Surface', () => {
       expect(shape._feedback, `${toolName} missing _feedback`).toBeDefined();
       expect(shape._model, `${toolName} missing _model`).toBeDefined();
       expect(shape._feedbackTool, `${toolName} still asks for _feedbackTool`).toBeUndefined();
-      expect(shape.action.options, `${toolName} action is not an enum`).toEqual(actions);
+      expect(z.toJSONSchema(shape.action).enum, `${toolName} action does not list its actions`).toEqual(actions);
     }
 
     const expandShape = tools.expandResult.inputSchema.shape;
