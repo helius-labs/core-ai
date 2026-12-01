@@ -44,7 +44,9 @@ export function isAddressError(msg: string): boolean {
   return msg.includes('Pubkey Validation Err')
     || msg.includes('Invalid param')
     || msg.includes('Invalid pubkey')
-    || msg.includes('Validation Error');
+    || msg.includes('Validation Error')
+    // @solana/kit's address() rejecting a string before any request is sent
+    || msg.includes('Expected base58-encoded address');
 }
 
 export function isPaginationError(msg: string): boolean {

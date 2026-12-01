@@ -57,7 +57,7 @@ export function registerTransferTools(registry: ActionRegistry) {
         }
 
         const helius = getHeliusClient(ctx);
-        const balanceResult = await helius.getBalance(walletAddress);
+        const balanceResult = await helius.getBalance(address(walletAddress));
         const balanceLamports = BigInt(balanceResult.value);
 
         let lamports: bigint;

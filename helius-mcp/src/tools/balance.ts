@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { address as toAddress } from '@solana/kit';
 import type { ActionRegistry } from '../router/action-registry.js';
 import { getHeliusClient, hasApiKey } from '../utils/helius.js';
 import { formatSol, formatAddress } from '../utils/formatters.js';
@@ -19,7 +20,7 @@ export function registerBalanceTools(registry: ActionRegistry) {
       if (!hasApiKey(ctx)) return noApiKeyResponse();
       try {
         const helius = getHeliusClient(ctx);
-        const balance = await helius.getBalance(address);
+        const balance = await helius.getBalance(toAddress(address));
         const lamports = Number(balance.value);
 
         return mcpText(`**SOL Balance for ${formatAddress(address)}**\n\n${formatSol(lamports)} (${lamports.toLocaleString()} lamports)`);
