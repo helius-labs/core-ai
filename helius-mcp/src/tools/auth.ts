@@ -385,11 +385,8 @@ export function registerAuthTools(registry: ActionRegistry) {
           couponCode,
         });
 
-        if (result.kind === 'already_subscribed' && !result.apiKey) {
-          return renderSignupAndPayResult(result);
-        }
-
         if (result.kind === 'already_subscribed') {
+          if (!result.apiKey) return renderSignupAndPayResult(result);
           setApiKey(result.apiKey);
           setSharedApiKey(result.apiKey);
           setJwt(result.jwt);
@@ -970,18 +967,23 @@ function renderProjectWithoutKey(projectId: string): string {
 
 type SignupAndPayResult = import('helius-sdk/auth/types').SignupAndPayResult;
 
+/** Signup finished, but the project has no API key yet (`apiKey: null`). */
+function renderSignupWithoutKey(
+  result: Extract<SignupAndPayResult, { kind: 'completed' | 'already_subscribed' }>,
+): { content: { type: 'text'; text: string }[] } {
+  clearSavedApiKey();
+  setJwt(result.jwt);
+  const heading = result.kind === 'completed'
+    ? '**Helius Account Created**'
+    : '**Helius Account Found**\n\nYou already have a Helius account on this plan. No payment was needed.';
+  const tx = result.kind === 'completed' && result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '';
+  return mcpText(`${heading}\n\n${tx}${renderProjectWithoutKey(result.projectId)}`);
+}
+
 function renderSignupAndPayResult(result: SignupAndPayResult): { content: { type: 'text'; text: string }[] } {
-  if ((result.kind === 'completed' || result.kind === 'already_subscribed') && !result.apiKey) {
-    clearSavedApiKey();
-    setJwt(result.jwt);
-    const heading = result.kind === 'completed'
-      ? '**Helius Account Created**'
-      : '**Helius Account Found**\n\nYou already have a Helius account on this plan. No payment was needed.';
-    const tx = result.kind === 'completed' && result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '';
-    return mcpText(`${heading}\n\n${tx}${renderProjectWithoutKey(result.projectId)}`);
-  }
   switch (result.kind) {
     case 'completed':
+      if (!result.apiKey) return renderSignupWithoutKey(result);
       setApiKey(result.apiKey);
       setSharedApiKey(result.apiKey);
       setJwt(result.jwt);
@@ -993,6 +995,7 @@ function renderSignupAndPayResult(result: SignupAndPayResult): { content: { type
           `\nAPI key configured for this session. ${fullKeyLocation()}`,
       );
     case 'already_subscribed':
+      if (!result.apiKey) return renderSignupWithoutKey(result);
       setApiKey(result.apiKey);
       setSharedApiKey(result.apiKey);
       setJwt(result.jwt);
