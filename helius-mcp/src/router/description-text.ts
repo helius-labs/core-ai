@@ -141,9 +141,6 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
   getMerkleProofs: 'Inclusion proofs for UTXO hashes in the UTXO tree, for a spend. Fails if any UTXO is missing.',
   getNonInclusionProofs: 'Proofs that nullifiers are not yet in the nullifier tree, for a spend. Fails if any is already used.',
   getUserRecords: 'Whether wallets are registered for Privacy Rings, and the public keys a sender encrypts to.',
-
-  // heliusLana
-  ask: 'Ask Lana a question in plain English; it chains the lookups itself and answers with its findings.',
 };
 
 /**
