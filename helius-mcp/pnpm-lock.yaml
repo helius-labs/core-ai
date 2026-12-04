@@ -31,8 +31,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       helius-sdk:
-        specifier: ^3.5.0
-        version: 3.5.0(@solana-program/compute-budget@0.15.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/stake@0.6.1(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/system@0.16.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/token@0.18.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana/kit@6.10.0(typescript@7.0.2))
+        specifier: ^4.0.0
+        version: 4.0.0(@solana-program/compute-budget@0.15.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/stake@0.6.1(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/system@0.16.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/token@0.18.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana/kit@6.10.0(typescript@7.0.2))
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -971,8 +971,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  helius-sdk@3.5.0:
-    resolution: {integrity: sha512-IAxzgKByvR4hf5vZj/IeyfNlF/oqqaUGV+4kh8TRbi7ImVFluGuoAQHFwgPa2vvuZ10NtZIY8T3q4JPRVpSB+A==}
+  helius-sdk@4.0.0:
+    resolution: {integrity: sha512-wXhmnjIKWzc4eLKsW3v7PQAfBd+xQ2pVHnbLBIWWNckBp+XcdHQTJVEzbHD0dMi/uz39aucyGSN5SwdwtERqew==}
     engines: {node: '>=20'}
     peerDependencies:
       '@solana-program/compute-budget': ^0.15.0
@@ -2374,7 +2374,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  helius-sdk@3.5.0(@solana-program/compute-budget@0.15.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/stake@0.6.1(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/system@0.16.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/token@0.18.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana/kit@6.10.0(typescript@7.0.2)):
+  helius-sdk@4.0.0(@solana-program/compute-budget@0.15.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/stake@0.6.1(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/system@0.16.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana-program/token@0.18.0(@solana/kit@6.10.0(typescript@7.0.2)))(@solana/kit@6.10.0(typescript@7.0.2)):
     dependencies:
       '@solana-program/compute-budget': 0.15.0(@solana/kit@6.10.0(typescript@7.0.2))
       '@solana-program/stake': 0.6.1(@solana/kit@6.10.0(typescript@7.0.2))
