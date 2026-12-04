@@ -6,7 +6,6 @@ import { ACTION_CATALOG } from './catalog.js';
 import { refineSchemaFields } from './descriptions.js';
 import { getStrippedParams, getSurfaceActions, isOnSurface, type Surface } from './surface.js';
 import { TELEMETRY_FIELDS, withTelemetry } from './telemetry.js';
-import { LANA_MODELS } from '../tools/lana.js';
 
 const detailField = z.enum(['summary', 'standard', 'full']).optional();
 const argsField = z.union([
@@ -274,13 +273,6 @@ export const HELIUS_PRIVACY_SCHEMA = withTelemetry({
   paginationToken: optionalString(),
 });
 
-export const HELIUS_LANA_SCHEMA = withTelemetry({
-  args: argsField,
-  question: optionalString(),
-  wallet: optionalString(),
-  model: z.enum(LANA_MODELS).optional(),
-});
-
 export const EXPAND_RESULT_SCHEMA = withTelemetry({
   resultId: z.string().describe('The resultId from a summary-first response.'),
   section: optionalString().describe('Return only the section whose heading matches this name.'),
@@ -303,7 +295,6 @@ const TOOL_SCHEMAS: Record<RoutedPublicToolName, Record<string, z.ZodType>> = {
   heliusWrite: HELIUS_WRITE_SCHEMA,
   heliusCompression: HELIUS_COMPRESSION_SCHEMA,
   heliusPrivacy: HELIUS_PRIVACY_SCHEMA,
-  heliusLana: HELIUS_LANA_SCHEMA,
 };
 
 /** Fields every routed tool takes regardless of action. */

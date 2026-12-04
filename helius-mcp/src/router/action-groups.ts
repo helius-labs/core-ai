@@ -4,7 +4,6 @@ import {
   HELIUS_CHAIN_ACTIONS,
   HELIUS_COMPRESSION_ACTIONS,
   HELIUS_KNOWLEDGE_ACTIONS,
-  HELIUS_LANA_ACTIONS,
   HELIUS_PRIVACY_ACTIONS,
   HELIUS_STREAMING_ACTIONS,
   HELIUS_TRANSACTION_ACTIONS,
@@ -24,7 +23,6 @@ export const PUBLIC_TOOL_NAMES = [
   'heliusWrite',
   'heliusCompression',
   'heliusPrivacy',
-  'heliusLana',
   'expandResult',
 ] as const;
 
@@ -42,7 +40,6 @@ export const ACTION_GROUPS: Record<RoutedPublicToolName, readonly ActionName[]> 
   heliusWrite: HELIUS_WRITE_ACTIONS,
   heliusCompression: HELIUS_COMPRESSION_ACTIONS,
   heliusPrivacy: HELIUS_PRIVACY_ACTIONS,
-  heliusLana: HELIUS_LANA_ACTIONS,
 };
 
 export function findPublicToolForAction(action: ActionName): RoutedPublicToolName {

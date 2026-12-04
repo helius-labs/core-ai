@@ -142,10 +142,6 @@ export const HELIUS_PRIVACY_ACTIONS = [
   'getUserRecords',
 ] as const;
 
-export const HELIUS_LANA_ACTIONS = [
-  'ask',
-] as const;
-
 export const ACTION_NAMES = [
   ...HELIUS_ACCOUNT_ACTIONS,
   ...HELIUS_WALLET_ACTIONS,
@@ -157,7 +153,6 @@ export const ACTION_NAMES = [
   ...HELIUS_WRITE_ACTIONS,
   ...HELIUS_COMPRESSION_ACTIONS,
   ...HELIUS_PRIVACY_ACTIONS,
-  ...HELIUS_LANA_ACTIONS,
 ] as const;
 
 export type ActionName = typeof ACTION_NAMES[number];

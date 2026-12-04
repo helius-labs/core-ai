@@ -12,9 +12,7 @@ const EXEMPT: Partial<Record<ActionName, string>> = {
 };
 
 /** Paid actions no product lists, with the reason. */
-const UNLISTED: Partial<Record<ActionName, string>> = {
-  ask: 'Lana is an assistant inside the MCP, not a product getAccountPlan reports.',
-};
+const UNLISTED: Partial<Record<ActionName, string>> = {};
 
 /** Products that exist on one network only, keyed by the suffix of their id. */
 const PRODUCT_NETWORKS: Record<string, string> = { '-mainnet': 'mainnet-beta', '-devnet': 'devnet' };
