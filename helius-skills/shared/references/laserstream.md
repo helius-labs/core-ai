@@ -87,19 +87,26 @@ A unary call (despite the name, not a stream) that takes no parameters and retur
 
 #### Resuming from a checkpoint
 
-On every reconnect with a saved checkpoint:
+On every reconnect:
 
 1. Call `SubscribeReplayInfo` on the **same endpoint** you are about to subscribe to.
 2. If the checkpoint is at or above `first_available`, subscribe from the checkpoint unchanged, however old it is.
-3. If the checkpoint is below `first_available`, query again before believing it. When the endpoint's archive lookup fails, it can answer with only its in-memory floor, a few minutes behind the tip, while older history is still retained. A floor that is closer to the tip than to your checkpoint is suspect, not proof of loss. If the floor still holds, report the missing range (checkpoint up to `first_available - 1`), then make an explicit choice: backfill it from another source, or resume from `first_available` and record that the gap was accepted. Never silently move the checkpoint forward.
+3. If the checkpoint is below `first_available`, query again before believing it. When the endpoint's archive lookup fails, it can answer with only its in-memory floor, a few minutes behind the tip, while older history is still retained. If the floor still holds, report the missing range (checkpoint up to `first_available - 1`) and stop for an explicit choice: backfill the range from another source and then move the checkpoint by hand, or acknowledge that exact range as lost and resume from `first_available`. Never silently move the checkpoint forward.
 4. If `first_available` is absent, or the subscribe is rejected as out of range even after the lookup (the floor can move in between), replay coverage is unknown. Surface that case; don't treat it as covered or quietly start from the live tip.
+
+The example treats a floor that is closer to the tip than to the checkpoint as suspect: it reports the range as unconfirmed and refuses to skip it, even when acknowledged. The check is a heuristic with known limits:
+
+- It refuses any checkpoint older than about twice the endpoint's real retention, even after an acknowledgement. That fails safe; the operator backfills the range and resets the checkpoint by hand.
+- It cannot spot a small gap just below an in-memory floor (checkpoint 999, floor 1000, tip 1200 passes). That is why a gap is skipped only when an operator acknowledges that specific range, not through a blanket "accept gaps" switch.
 
 Two SDK behaviours shape the example below:
 
-- **Reconnects**: by default the SDK retries a failed subscribe internally and only calls `onError` once its attempts run out. If it has not tracked a slot yet, the retry drops your `fromSlot` and reconnects at the live tip, so an out-of-range checkpoint is skipped without any error. Setting `maxReconnectAttempts: 1` makes the first failure reach `onError`, and the app runs every reconnect through the checks above. (`replay: false` is not a substitute: it clears the initial `fromSlot` too.)
+- **Reconnects**: by default the SDK retries a failed subscribe internally and only calls `onError` once its attempts run out. If it has not tracked a slot yet, the retry drops your `fromSlot` and reconnects at the live tip, so an out-of-range checkpoint is skipped without any error. Setting `maxReconnectAttempts: 1` makes the first failure reach `onError`, and the app runs every reconnect through the checks above. (`replay: false` is not a substitute: it clears the initial `fromSlot` too.) A rejected `subscribe()` both calls `onError` and throws, so handle it in one place.
 - **Callbacks**: the SDK does not await `onData`. Queue updates so each is handled, and the checkpoint saved, in arrival order; otherwise a later slot's checkpoint can be saved before an earlier update is handled, and a restart skips it.
 
-Checkpoint from slot updates, not only from matching transactions: a quiet filter would otherwise leave the checkpoint behind until it falls below the floor and reports a gap with nothing missed. Resuming from the checkpoint redelivers that slot, so handlers must be idempotent.
+Checkpoint from slot updates, not only from matching transactions: a quiet filter would otherwise leave the checkpoint behind until it falls below the floor and reports a gap with nothing missed. Save a checkpoint before the very first subscribe too, so a disconnect before the first slot update still resumes instead of starting live again. Resuming from the checkpoint redelivers that slot, so handlers must be idempotent.
+
+Retry transient failures (a lookup or connection that fails during an outage) with backoff, and halt only on a gap decision: an absent floor, a suspect floor, or a gap nobody has acknowledged.
 
 ```typescript
 import { LaserstreamClient, subscribe, CommitmentLevel, type StreamHandle } from 'helius-laserstream';
@@ -111,89 +118,115 @@ const config = {
 };
 const client = new LaserstreamClient(config);
 
+// Replay coverage needs an operator's decision: halt instead of retrying.
+class ReplayDecisionNeeded extends Error {}
+
 async function replayFloor(): Promise<number | undefined> {
   const { firstAvailable } = await client.subscribeReplayInfo();
   return firstAvailable === undefined ? undefined : Number(firstAvailable);
 }
 
-// checkpoint: your durable resume slot (Redis, Postgres, a file), or undefined for a live start.
-async function chooseFromSlot(checkpoint: number | undefined): Promise<number | undefined> {
-  if (checkpoint === undefined) return undefined;
-
+async function chooseFromSlot(checkpoint: number): Promise<number> {
   let floor = await replayFloor();
   if (floor !== undefined && checkpoint < floor) floor = await replayFloor(); // re-query before believing a gap
   if (floor === undefined) {
     // No replay data reported: coverage is unknown, so don't pretend the checkpoint is replayable.
-    throw new Error(`Replay coverage unknown on ${config.endpoint}; checkpoint ${checkpoint} not resumed`);
+    throw new ReplayDecisionNeeded(`Replay coverage unknown on ${config.endpoint}; checkpoint ${checkpoint} not resumed`);
   }
   if (checkpoint >= floor) return checkpoint; // still in range: keep it as is
 
   const tip = Number((await client.getSlot()).slot);
-  await reportMissingRange({ endpoint: config.endpoint, fromSlot: checkpoint, toSlot: floor - 1, tip });
+  const range = { endpoint: config.endpoint, fromSlot: checkpoint, toSlot: floor - 1, tip };
   if (tip - floor < floor - checkpoint) {
-    // The floor sits closer to the tip than to the checkpoint: it may be the in-memory floor alone.
-    throw new Error(`Suspect replay floor ${floor} (tip ${tip}); not accepting a gap from ${checkpoint}`);
+    // Closer to the tip than to the checkpoint: possibly the in-memory floor alone, so the gap is unconfirmed.
+    await reportMissingRange({ ...range, confirmed: false });
+    throw new ReplayDecisionNeeded(`Suspect replay floor ${floor} (tip ${tip}); not skipping from ${checkpoint}`);
   }
-  if (process.env.ACCEPT_REPLAY_GAPS !== "true") {
-    throw new Error(`Slots ${checkpoint}-${floor - 1} are not replayable here; backfill them or accept the gap`);
+  await reportMissingRange({ ...range, confirmed: true });
+
+  // Skip only a range an operator acknowledged from the report, e.g. ACCEPTED_GAP="<fromSlot>-<toSlot>".
+  const [ackFrom, ackTo] = (process.env.ACCEPTED_GAP ?? "").split("-").map(Number);
+  if (ackFrom !== checkpoint || !(floor - 1 <= ackTo)) {
+    throw new ReplayDecisionNeeded(`Slots ${checkpoint}-${floor - 1} are not replayable here; backfill them or acknowledge the gap`);
   }
-  await recordAcceptedGap(checkpoint, floor - 1); // explicit, audited decision to resume from the floor
+  await recordAcceptedGap(checkpoint, floor - 1); // audited decision to resume from the floor
   return floor;
 }
 
 const OUT_OF_RANGE = /older than the oldest available slot|SLOT_TOO_OLD|OUT_OF_RANGE|past the valid range/i;
 
+function scheduleRun(delayMs = 5_000): void {
+  setTimeout(() => {
+    run().catch((err) => {
+      if (err instanceof ReplayDecisionNeeded) return haltForOperator(err); // a gap decision: stop and report
+      console.error("Resume failed, retrying:", err); // transient: a lookup or connection failed
+      scheduleRun(Math.min(Math.max(delayMs * 2, 5_000), 60_000)); // 5 s, 10 s, ... up to 60 s
+    });
+  }, delayMs);
+}
+
 async function run(): Promise<void> {
-  const fromSlot = await chooseFromSlot(await loadCheckpoint());
+  let checkpoint = await loadCheckpoint(); // your durable resume slot (Redis, Postgres, a file)
+  if (checkpoint === undefined) {
+    // First start: save a checkpoint before subscribing, so an early disconnect resumes instead of starting live.
+    checkpoint = Number((await client.getSlot(CommitmentLevel.CONFIRMED)).slot);
+    await saveCheckpoint(checkpoint);
+  }
+  const fromSlot = await chooseFromSlot(checkpoint);
+
   let queue = Promise.resolve();
   let stopped = false;
   let stream: StreamHandle | undefined;
   const restart = () => {
-    if (stopped) return;
+    if (stopped) return; // runs once per stream, however many paths report the failure
     stopped = true; // stop handling and checkpointing on this stream
     stream?.cancel();
-    setTimeout(() => run().catch(reportResumeFailure), 5_000); // reconnect through the same checks
+    scheduleRun(); // reconnect through the same checks
   };
 
-  stream = await subscribe(
-    config,
-    {
-      transactions: {
-        "my-indexer": {
-          accountInclude: ["YOUR_PROGRAM_ID"],
-          accountExclude: [],
-          accountRequired: [],
-          vote: false,
-          failed: false,
+  try {
+    stream = await subscribe(
+      config,
+      {
+        transactions: {
+          "my-indexer": {
+            accountInclude: ["YOUR_PROGRAM_ID"],
+            accountExclude: [],
+            accountRequired: [],
+            vote: false,
+            failed: false,
+          },
         },
+        slots: { checkpoint: { filterByCommitment: true } }, // advances the checkpoint even when the filter is quiet
+        commitment: CommitmentLevel.CONFIRMED,
+        fromSlot,
       },
-      slots: { checkpoint: { filterByCommitment: true } }, // advances the checkpoint even when the filter is quiet
-      commitment: CommitmentLevel.CONFIRMED,
-      ...(fromSlot !== undefined && { fromSlot }),
-    },
-    (data) => {
-      queue = queue.then(async () => {
-        if (stopped) return;
-        if (data.transaction) await handleTransaction(data.transaction); // idempotent: the resume slot is redelivered
-        if (data.slot) await saveCheckpoint(Number(data.slot.slot)); // only after everything before it is handled
-      }).catch((err) => {
-        console.error("Handler failed:", err); // resume from the last saved checkpoint
+      (data) => {
+        queue = queue.then(async () => {
+          if (stopped) return;
+          if (data.transaction) await handleTransaction(data.transaction); // idempotent: the resume slot is redelivered
+          if (data.slot) await saveCheckpoint(Number(data.slot.slot)); // only after everything before it is handled
+        }).catch((err) => {
+          console.error("Handler failed:", err); // resume from the last saved checkpoint
+          restart();
+        });
+      },
+      (error) => {
+        if (OUT_OF_RANGE.test(String(error?.message ?? error))) {
+          // The floor moved after the lookup. The next run() re-checks it and reports any gap.
+          reportReplayRejected({ endpoint: config.endpoint, fromSlot, error });
+        } else {
+          console.error("Stream error:", error);
+        }
         restart();
-      });
-    },
-    (error) => {
-      if (OUT_OF_RANGE.test(String(error?.message ?? error))) {
-        // The floor moved after the lookup. The next run() re-checks it and reports any gap.
-        reportReplayRejected({ endpoint: config.endpoint, fromSlot, error });
-      } else {
-        console.error("Stream error:", error);
       }
-      restart();
-    }
-  );
+    );
+  } catch {
+    restart(); // the SDK already passed this rejection to onError; restart() acts only once
+  }
 }
 
-await run();
+scheduleRun(0);
 ```
 
 Nothing in this pattern computes a cutoff from the current slot and a fixed slot count: a checkpoint from 30 hours ago resumes unchanged whenever the endpoint's `first_available` is at or below it.
