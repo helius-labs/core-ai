@@ -173,7 +173,7 @@ export function getLaserstreamUrl(
   ctx?: RequestContext | null,
   region?: 'ewr' | 'pitt' | 'slc' | 'lax' | 'lon' | 'ams' | 'fra' | 'tyo' | 'sgp',
 ): string {
-  // Endpoint host is public; clients pass apiKey separately (e.g. @helius/laserstream subscribe options).
+  // Endpoint host is public; clients pass apiKey separately (e.g. helius-laserstream subscribe options).
   // Do not call getApiKey() here or docs tools like getLaserstreamInfo fail unnecessarily.
   const network = getNetwork(ctx);
   if (network === 'devnet') {
