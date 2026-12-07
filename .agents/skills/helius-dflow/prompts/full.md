@@ -1631,8 +1631,8 @@ let assets = helius.rpc().get_assets_by_owner("ADDR").await?;
 LaserStream is a next-generation gRPC streaming service for Solana data. It is a drop-in replacement for Yellowstone gRPC with significant advantages:
 
 - **Ultra-low latency**: taps directly into Solana leaders to receive shreds as they're produced
-- **24-hour historical replay**: replay up to 216,000 slots (~24 hours) of data after disconnections via `from_slot`
-- **Auto-reconnect**: built-in reconnection with automatic replay of missed data via the SDKs
+- **Historical replay**: replay up to about 48 hours of data via `from_slot`. The window is not guaranteed for every endpoint, so check `SubscribeReplayInfo` before choosing a start slot (see Historical Replay below)
+- **Auto-reconnect**: built-in reconnection with automatic replay of missed data via the SDKs, while that data is still in the replay window
 - **Multi-node failover**: redundant node clusters with automatic load balancing
 - **40x faster** than JavaScript Yellowstone clients (Rust core with zero-copy NAPI bindings)
 - **9 global regions** for minimal latency
@@ -1701,7 +1701,91 @@ All subscriptions support:
 
 ### Historical Replay
 
-Set `from_slot` to replay data from a past slot (up to 216,000 slots / ~24 hours back). The SDK handles this automatically on reconnection.
+Set `from_slot` to replay data from a past slot. The SDK sets it for you when it reconnects a running stream; after a process restart or a long outage, you pass your own saved checkpoint.
+
+- **Window**: up to about 48 hours back. That is a ceiling, not a guarantee: what a given endpoint can replay varies and moves forward as old data is evicted. Ask the endpoint with `SubscribeReplayInfo` instead of computing a cutoff from the current slot and a fixed slot count.
+- **Older than ~20 minutes means finalized history**: LaserStream serves roughly the last 20 minutes from memory with real commitment semantics. Anything older comes from a store of finalized blocks, even on a `PROCESSED` or `CONFIRMED` subscription, so replay of that interval does not reproduce forks, dropped slots, or intra-slot account updates.
+- **Out of range**: a `from_slot` below what the endpoint holds is rejected (`Operation was attempted past the valid range`, `OUT_OF_RANGE`) instead of streaming.
+
+#### `SubscribeReplayInfo`
+
+A unary call (despite the name, not a stream) that takes no parameters and returns `first_available`, the oldest slot this endpoint can replay from. The field is optional: absent means the endpoint reports no replay data, while a present `0` is slot zero. It reports only the lower bound, not gaps above it, and it does not change any subscription. In the TypeScript SDK it is `LaserstreamClient.subscribeReplayInfo()`, which returns `{ firstAvailable?: string }` (a decimal string; `fromSlot` in a subscribe request is a number).
+
+#### Resuming from a checkpoint
+
+On every reconnect with a saved checkpoint:
+
+1. Call `SubscribeReplayInfo` on the **same endpoint** you are about to subscribe to. Floors differ between endpoints and regions.
+2. If the checkpoint is at or above `first_available`, subscribe from the checkpoint unchanged, however old it is.
+3. If the checkpoint is below `first_available`, the slots from the checkpoint up to `first_available - 1` can no longer be replayed from this endpoint. Report that missing range first, then make an explicit choice: backfill it from another source, or resume from `first_available` and record that the gap was accepted. Never silently move the checkpoint forward.
+4. If `first_available` is absent, or the subscribe is rejected as out of range even after the lookup (the floor can move in between), replay coverage is unknown. Surface that case; don't treat it as covered or quietly start from the live tip.
+
+```typescript
+import { LaserstreamClient, subscribe, CommitmentLevel } from 'helius-laserstream';
+
+const config = {
+  apiKey: process.env.HELIUS_API_KEY!,
+  endpoint: "https://laserstream-mainnet-ewr.helius-rpc.com", // look up the floor on this same endpoint
+};
+const client = new LaserstreamClient(config);
+
+// Your own durable checkpoint (Redis, Postgres, a file): the slot to resume from, or undefined.
+const checkpoint: number | undefined = await loadCheckpoint();
+
+async function chooseFromSlot(): Promise<number | undefined> {
+  if (checkpoint === undefined) return undefined; // no checkpoint: start live
+
+  const { firstAvailable } = await client.subscribeReplayInfo();
+  if (firstAvailable === undefined) {
+    // No replay data reported: coverage is unknown, so don't pretend the checkpoint is replayable.
+    throw new Error(`Replay coverage unknown on ${config.endpoint}; checkpoint ${checkpoint} not resumed`);
+  }
+
+  const floor = Number(firstAvailable);
+  if (checkpoint >= floor) return checkpoint; // still in range: keep it as is
+
+  // Below the floor: report the gap before deciding anything.
+  await reportMissingRange({ endpoint: config.endpoint, fromSlot: checkpoint, toSlot: floor - 1 });
+  if (process.env.ACCEPT_REPLAY_GAPS !== "true") {
+    throw new Error(`Slots ${checkpoint}-${floor - 1} are no longer replayable; backfill them or accept the gap`);
+  }
+  await recordAcceptedGap(checkpoint, floor - 1); // explicit, audited decision to resume from the floor
+  return floor;
+}
+
+const fromSlot = await chooseFromSlot();
+
+await subscribe(
+  config,
+  {
+    transactions: {
+      client: "my-indexer",
+      accountInclude: ["YOUR_PROGRAM_ID"],
+      accountExclude: [],
+      accountRequired: [],
+      vote: false,
+      failed: false,
+    },
+    commitment: CommitmentLevel.CONFIRMED,
+    ...(fromSlot !== undefined && { fromSlot }),
+  },
+  async (data) => {
+    await handleUpdate(data);
+    const slot = data.transaction?.slot;
+    if (slot !== undefined) await saveCheckpoint(Number(slot)); // advance only after handling
+  },
+  (error) => {
+    if (/past the valid range|OUT_OF_RANGE/i.test(String(error?.message ?? error))) {
+      // The floor moved after the lookup. Re-run chooseFromSlot() or report; don't skip ahead silently.
+      reportReplayRejected({ endpoint: config.endpoint, fromSlot, error });
+      return;
+    }
+    console.error("Stream error:", error);
+  }
+);
+```
+
+Nothing in this pattern compares the checkpoint to the current slot: a checkpoint from 30 hours ago resumes unchanged whenever the endpoint's `first_available` is at or below it.
 
 ## Implementation Pattern — Using the LaserStream SDK
 
@@ -1826,6 +1910,7 @@ LaserStream also provides standard gRPC utility methods:
 | `GetVersion` | API and Solana node version info |
 | `IsBlockhashValid` | Check if a blockhash is still valid |
 | `Ping` | Connection health check |
+| `SubscribeReplayInfo` | Oldest slot this endpoint can replay from (`first_available`) |
 
 ## LaserStream vs Enhanced WebSockets
 
@@ -1833,7 +1918,7 @@ LaserStream also provides standard gRPC utility methods:
 |---|---|---|
 | Protocol | gRPC | WebSocket |
 | Latency | Lowest (shred-level) | Low (1.5-2x faster than standard WS) |
-| Historical replay | Yes (24 hours) | No |
+| Historical replay | Yes (up to ~48 hours; varies by endpoint) | No |
 | Auto-reconnect | Built-in with replay | Manual |
 | Plan required | Business+ (mainnet) | Developer+ |
 | Max pubkeys | 10M | 50K |
@@ -1903,16 +1988,19 @@ Use the `getLatencyComparison` MCP tool to show the user detailed tradeoffs.
     "filter_by_commitment": true
   },
   "commitment": 2,
-  "from_slot": 139000000,
+  "from_slot": "YOUR_CHECKPOINT_SLOT",
   "ping": { "id": 123 }
 }
 ```
+
+Replace `YOUR_CHECKPOINT_SLOT` with a numeric slot that `SubscribeReplayInfo` on the same endpoint confirms is still replayable (see "Resuming from a checkpoint" above).
 
 ## Best Practices
 
 - If MCP is available, use the `laserstreamSubscribe` tool to generate subscription configs — it validates parameters and produces correct SDK code
 - Choose the closest regional endpoint to minimize latency
-- Use the LaserStream SDK (`helius-laserstream`) — it handles reconnection and replay automatically
+- Use the LaserStream SDK (`helius-laserstream`) — it handles reconnection and replay automatically within a running stream; persist your own checkpoint for restarts
+- Before subscribing with a saved `from_slot`, check it against `SubscribeReplayInfo` on the same endpoint
 - Filter aggressively — only subscribe to accounts/transactions you need to minimize data transfer and credit usage
 - Use `CONFIRMED` commitment for most use cases; `FINALIZED` only when absolute certainty is required
 - For partial account data, use `accounts_data_slice` to reduce bandwidth (specify offset + length)
@@ -1923,6 +2011,9 @@ Use the `getLatencyComparison` MCP tool to show the user detailed tradeoffs.
 
 - Using LaserStream for simple real-time features that Enhanced WebSockets can handle (unnecessary complexity)
 - Not setting `from_slot` after reconnection (misses data during the disconnect gap)
+- Computing the replay cutoff as the current slot minus a fixed slot count instead of asking `SubscribeReplayInfo`
+- Silently advancing a checkpoint that fell below the replay floor (hides a data gap)
+- Expecting replay older than ~20 minutes to include forks, dropped slots, or intra-slot account updates (it serves finalized history)
 - Subscribing to all transactions without filters (massive data volume and credit burn)
 - Forgetting that mainnet requires at least a Business plan
 - Using `PROCESSED` commitment for financial decisions (can be rolled back)
@@ -3573,7 +3664,7 @@ For Standard WebSockets:
 | Protocol | WebSocket | WebSocket | gRPC | HTTP POST |
 | Latency | Good | Faster | Fastest (shred-level) | Variable |
 | Max addresses | 1 per subscription | 50K per filter | 10M | 100K per webhook |
-| Historical replay | No | No | Yes (24 hours) | No |
+| Historical replay | No | No | Yes (up to ~48 hours) | No |
 | Auto-reconnect | Manual | Manual | Built-in via SDK | N/A |
 | Transaction parsing | No | Yes (auto) | No (raw data) | Yes (enhanced type) |
 | Requires public endpoint | No | No | No | Yes |

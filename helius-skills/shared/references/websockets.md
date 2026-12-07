@@ -350,7 +350,7 @@ For Standard WebSockets:
 | Protocol | WebSocket | WebSocket | gRPC | HTTP POST |
 | Latency | Good | Faster | Fastest (shred-level) | Variable |
 | Max addresses | 1 per subscription | 50K per filter | 10M | 100K per webhook |
-| Historical replay | No | No | Yes (24 hours) | No |
+| Historical replay | No | No | Yes (up to ~48 hours) | No |
 | Auto-reconnect | Manual | Manual | Built-in via SDK | N/A |
 | Transaction parsing | No | Yes (auto) | No (raw data) | Yes (enhanced type) |
 | Requires public endpoint | No | No | No | Yes |
