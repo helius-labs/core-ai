@@ -6,6 +6,15 @@ import { noApiKeyResponse } from './shared.js';
 import { fetchDoc, extractSections, truncateDoc } from '../utils/docs.js';
 import { contextFromExtra } from '../utils/request-context.js';
 
+/** The subscribe request as a TypeScript literal: JSON, except `commitment` references the SDK's enum. */
+function requestLiteral(sub: Record<string, unknown>): string {
+  const { commitment, ...rest } = sub;
+  const json = JSON.stringify(rest);
+  if (!commitment) return json;
+  const fields = json === '{}' ? '' : `${json.slice(1, -1)},`;
+  return `{${fields}"commitment":CommitmentLevel.${commitment}}`;
+}
+
 export function registerLaserstreamTools(registry: ActionRegistry) {
 
   registry.registerAction(
@@ -97,31 +106,38 @@ export function registerLaserstreamTools(registry: ActionRegistry) {
       }
 
       if (params.fromSlot !== undefined && Number(params.fromSlot) === 0) {
-        warnings.push('fromSlot is 0 (genesis). Laserstream replays only about the last 48 hours (~432,000 slots). Use a recent slot number for replay.');
+        warnings.push('fromSlot is 0 (genesis). Laserstream replays only about the last 48 hours, and less on some endpoints. Use a recent slot number for replay.');
+      } else if (params.fromSlot !== undefined) {
+        warnings.push('fromSlot is only replayable while it is at or above the endpoint\'s oldest available slot. Call subscribeReplayInfo() on this same endpoint first; if fromSlot is below firstAvailable, report the missing slots instead of silently starting later.');
       }
 
       try {
         const network = getNetwork(ctx);
         const endpoint = getLaserstreamUrl(ctx, params.region as 'ewr' | 'pitt' | 'slc' | 'lax' | 'lon' | 'ams' | 'fra' | 'tyo' | 'sgp');
         const sub: any = {};
+        // Each filter type is a map from a client-chosen filter name to its filter.
+        const FILTER = 'helius-mcp';
 
-        if (params.subscribeSlots) sub.slots = { filterByCommitment: params.filterByCommitment };
+        if (params.subscribeSlots) sub.slots = { [FILTER]: { filterByCommitment: params.filterByCommitment } };
         if (params.subscribeAccounts || params.accountOwners) {
-          sub.accounts = {};
-          if (params.subscribeAccounts) sub.accounts.account = params.subscribeAccounts;
-          if (params.accountOwners) sub.accounts.owner = params.accountOwners;
+          const accounts: any = {};
+          if (params.subscribeAccounts) accounts.account = params.subscribeAccounts;
+          if (params.accountOwners) accounts.owner = params.accountOwners;
+          sub.accounts = { [FILTER]: accounts };
         }
         if (params.subscribeTransactions || params.transactionAccountInclude || params.transactionAccountExclude || params.transactionAccountRequired) {
-          sub.transactions = {};
-          if (params.transactionAccountInclude) sub.transactions.accountInclude = params.transactionAccountInclude;
-          if (params.transactionAccountExclude) sub.transactions.accountExclude = params.transactionAccountExclude;
-          if (params.transactionAccountRequired) sub.transactions.accountRequired = params.transactionAccountRequired;
+          const transactions: any = {};
+          if (params.transactionAccountInclude) transactions.accountInclude = params.transactionAccountInclude;
+          if (params.transactionAccountExclude) transactions.accountExclude = params.transactionAccountExclude;
+          if (params.transactionAccountRequired) transactions.accountRequired = params.transactionAccountRequired;
+          sub.transactions = { [FILTER]: transactions };
         }
-        if (params.subscribeBlocks) sub.blocks = {};
-        if (params.subscribeBlocksMeta) sub.blocksMeta = {};
-        if (params.subscribeEntries) sub.entries = {};
-        if (params.commitment) sub.commitment = params.commitment.toUpperCase();
-        if (params.fromSlot) sub.fromSlot = params.fromSlot;
+        if (params.subscribeBlocks) sub.blocks = { [FILTER]: {} };
+        if (params.subscribeBlocksMeta) sub.blocksMeta = { [FILTER]: {} };
+        if (params.subscribeEntries) sub.entry = { [FILTER]: {} };
+        const commitment = params.commitment?.toUpperCase();
+        if (commitment) sub.commitment = commitment;
+        if (params.fromSlot !== undefined) sub.fromSlot = Number(params.fromSlot);
         if (params.keepalive === false) sub.keepalive = false;
 
         const lines = [
@@ -146,17 +162,17 @@ export function registerLaserstreamTools(registry: ActionRegistry) {
           '',
           '**Example Code:**',
           '```typescript',
-          'import { subscribe } from "@helius/laserstream";',
+          `import { subscribe${commitment ? ', CommitmentLevel' : ''} } from "helius-laserstream";`,
           '',
           'await subscribe(',
-          `  { apiKey: process.env.HELIUS_API_KEY, endpoint: "${endpoint}" },`,
-          '  ' + JSON.stringify(sub) + ',',
+          `  { apiKey: process.env.HELIUS_API_KEY!, endpoint: "${endpoint}" },`,
+          '  ' + requestLiteral(sub) + ',',
           '  (data) => console.log("Update:", data),',
           '  (error) => console.error("Error:", error)',
           ');',
           '```',
           '',
-          '**SDK:** npm install @helius/laserstream',
+          '**SDK:** npm install helius-laserstream',
           '**Docs:** https://www.helius.dev/docs/laserstream/grpc',
         );
 
