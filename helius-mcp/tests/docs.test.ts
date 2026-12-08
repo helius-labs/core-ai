@@ -89,13 +89,38 @@ describe('inferDocTopic', () => {
     expect(inferDocTopic('check my project credit usage')).toBe('admin-api');
   });
 
-  it('routes connection symptoms to network troubleshooting, whichever product they name', () => {
+  it('routes connection symptoms to network troubleshooting ahead of topic names and keywords', () => {
     expect(inferDocTopic('my rpc requests are slow')).toBe('troubleshoot-network');
     expect(inferDocTopic('getProgramAccounts keeps timing out')).toBe('troubleshoot-network');
     expect(inferDocTopic('request timeout from Brazil')).toBe('troubleshoot-network');
     expect(inferDocTopic('websocket keeps disconnecting')).toBe('troubleshoot-network');
     expect(inferDocTopic('dropped websocket connection')).toBe('troubleshoot-network');
     expect(inferDocTopic('high latency on mobile')).toBe('troubleshoot-network');
+  });
+
+  it('leaves a product phrase ahead of a symptom', () => {
+    expect(inferDocTopic('preconf stream disconnects')).toBe('pre-confirmations');
+  });
+
+  it('sends transaction-landing problems to Sender, not network troubleshooting', () => {
+    for (const query of [
+      'my transactions are being dropped',
+      'transaction timed out blockhash expired',
+      'sender transactions dropped',
+      'dropped transactions during congestion',
+      'tx not landing',
+      'blockhash not found when sending',
+    ]) {
+      expect(inferDocTopic(query), query).toBe('sender');
+    }
+  });
+
+  it('does not treat other transaction or wallet questions as network symptoms', () => {
+    expect(inferDocTopic('transaction history is slow')).toBe('parsed-events');
+    expect(inferDocTopic('phantom wallet disconnect')).toBe('wallet-api');
+    for (const query of ['transaction history is slow', 'phantom wallet disconnect', 'landing page timeout']) {
+      expect(inferDocTopic(query), query).not.toBe('troubleshoot-network');
+    }
   });
 
   it('routes Gatekeeper, Z2, and beta host questions to the Gatekeeper FAQ', () => {

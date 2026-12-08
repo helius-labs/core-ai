@@ -192,11 +192,37 @@ export async function fetchDocs(docKeys: string[]): Promise<Map<string, string>>
 
 // Freeform query routing, in three passes:
 // 1. Product-name phrases for newer products, so "parsed streams websocket"
-//    is not captured by the broader "websocket" topic.
+//    is not captured by the broader "websocket" topic; then symptom phrases.
+//    Symptoms run after the product phrases, so "preconf stream disconnects"
+//    still reaches Preconfirmations, but ahead of passes 2 and 3, so
+//    "websocket keeps disconnecting" reaches network troubleshooting rather
+//    than the WebSocket docs.
 // 2. Exact topic names, as whole words and longest first, so "grpc" is not
 //    read as "rpc" and "enhanced-websockets" is not read as "websocket".
 // 3. Broad keywords for everything else.
-const PRODUCT_ROUTES: Array<[RegExp, string]> = [
+
+/** A route matches when `pattern` does and `unless`, if given, does not. */
+type Route = [pattern: RegExp, topic: string, unless?: RegExp];
+
+// A dropped, expired, or timed-out transaction is a landing problem for
+// Sender, not a slow network path, even though the words overlap.
+const TRANSACTION_TERMS = /\b(transactions?|txs?|blockhash|land(s|ed|ing)?)\b/;
+const TRANSACTION_LANDING = new RegExp([
+  /\b(transactions?|txs?)\b.*\b(dropp(ed|ing)|time[sd]?[\s-]?out|timing out|expired)\b/.source,
+  /\b(dropp(ed|ing)|expired)\b.*\b(transactions?|txs?)\b/.source,
+  /blockhash (not found|expired)|expired blockhash/.source,
+  /\bnot land(ing|ed)?\b|\bland(ing)? rate\b/.source,
+].join('|'));
+
+// Words for a connection, so "disconnect" alone ("wallet disconnect") does not match.
+const CONNECTION = '(websocket|socket|ws|connection|stream|rpc)';
+const NETWORK_SYMPTOM = new RegExp([
+  /\bslow\b|time[sd]?[\s-]?out|timing out|high latency|latency (spike|issue|problem)|dropp(ed|ing)/.source,
+  `\\b${CONNECTION}s?\\b.*disconnect|disconnect\\w*\\b.*\\b${CONNECTION}s?\\b`,
+  /connection (reset|refused|error|issue|problem)|network (issue|problem)|connectivity|\bmtr\b|traceroute/.source,
+].join('|'));
+
+const PRODUCT_ROUTES: Route[] = [
   [/parsed[\s-]?stream|parsedtransactionsubscribe|describeprogram/, 'parsed-streams'],
   [/parsed[\s-]?event/, 'parsed-events'],
   [/preconf/, 'pre-confirmations'],
@@ -204,15 +230,14 @@ const PRODUCT_ROUTES: Array<[RegExp, string]> = [
   [/\bmev\b/, 'mev-protect'],
   [/rebate/, 'backrun-rebates'],
   [/gatekeeper|beta\.helius-rpc|\bz2\b|method not found/, 'gatekeeper'],
-  // Symptoms, not products: a slow or dropped connection is almost always the
-  // network path, whichever product the query names.
-  [/\bslow\b|time[sd]?[\s-]?out|timing out|high latency|latency (spike|issue|problem)|dropp(ed|ing)|disconnect|connection (reset|refused|error|issue|problem)|network (issue|problem)|connectivity|\bmtr\b|traceroute/, 'troubleshoot-network'],
+  [TRANSACTION_LANDING, 'sender'],
+  [NETWORK_SYMPTOM, 'troubleshoot-network', TRANSACTION_TERMS],
   [/embedded wallet|wallet[\s-]as[\s-]a[\s-]service|\bwaas\b|wallet[\s-]kit/, 'waas'],
   [/privacy|confidential|shielded|zolana/, 'privacy'],
   [/admin api|project usage|credit usage|credits used/, 'admin-api'],
 ];
 
-const KEYWORD_ROUTES: Array<[RegExp, string]> = [
+const KEYWORD_ROUTES: Route[] = [
   [/grpc|shred.*stream|stream.*shred/, 'laserstream'],
   [/shred/, 'shred-delivery'],
   [/dedicated node/, 'dedicated-nodes'],
@@ -233,7 +258,8 @@ function escapeRegExp(text: string): string {
 /** Infer a documentation topic from a freeform query. */
 export function inferDocTopic(query: string): string | undefined {
   const q = query.toLowerCase();
-  const route = (routes: Array<[RegExp, string]>) => routes.find(([pattern]) => pattern.test(q))?.[1];
+  const route = (routes: Route[]) =>
+    routes.find(([pattern, , unless]) => pattern.test(q) && !unless?.test(q))?.[1];
 
   const product = route(PRODUCT_ROUTES);
   if (product) return product;
