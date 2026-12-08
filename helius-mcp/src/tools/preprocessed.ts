@@ -14,7 +14,7 @@ const SUBSCRIBE_TITLE = 'Preprocessed Transactions - preprocessedSubscribe';
 export function registerPreprocessedTools(registry: ActionRegistry) {
   registry.registerAction(
     'preprocessedSubscribe',
-    'BEST FOR: seeing signed transactions before execution, with broad network coverage, for trading and mempool-style monitoring. Returns a validated `preprocessedSubscribe` request for the Gatekeeper WebSocket and code that subscribes, decodes the binary notifications, and reconnects; does not open a connection itself. Filters by accounts (lookup tables resolved server-side). Best-effort and pre-execution: no status, logs, or balances. Successor to the preprocessed LaserStream gRPC feed. Public beta, paid plans (Developer and up). Cost: 0.1 credits per message.',
+    'BEST FOR: seeing signed transactions before execution, with broad network coverage, for trading and mempool-style monitoring. Returns a validated `preprocessedSubscribe` request for `wss://beta.helius-rpc.com` and code that subscribes, decodes the binary notifications, and reconnects; does not open a connection itself. Filters by accounts (lookup tables resolved server-side). Best-effort and pre-execution: no status, logs, or balances. Successor to the preprocessed LaserStream gRPC feed. Public beta, paid plans (Developer and up). Cost: 0.1 credits per message.',
     {
       accountInclude: z.array(z.string()).optional().describe('Accounts (base58), any of which the transaction must reference. Up to 5,000. accountInclude and accountRequired need at least one account between them.'),
       accountExclude: z.array(z.string()).optional().describe('Drop transactions that reference any of these accounts. Up to 5,000.'),

@@ -78,21 +78,38 @@ describe('recommendStack tiers', () => {
 });
 
 describe('recommendStack product lines', () => {
+  /** One product's lines, from its bullet to the next. */
+  function entryFor(text: string, name: string): string {
+    const block = text.slice(text.indexOf(`**${name}**`));
+    return block.slice(0, block.indexOf('\n- **'));
+  }
+
   it('shows how to integrate products the MCP cannot call yet', async () => {
-    const text = await catalogText();
-    const block = text.slice(text.indexOf('**Gatekeeper**'));
-    const entry = block.slice(0, block.indexOf('\n- **'));
+    const entry = entryFor(await catalogText(), 'Admin API');
 
     expect(entry).toContain('Tools: none in this MCP yet');
     expect(entry).toContain('Use from your app:');
-    expect(entry).toContain('beta.helius-rpc.com');
-    expect(entry).toContain('`lookupHeliusDocs` topic `gatekeeper`');
+    expect(entry).toContain('admin-api.helius.xyz');
+    expect(entry).toContain('`lookupHeliusDocs` topic `admin-api`');
   });
 
   it('labels legacy and beta products', async () => {
     const text = await catalogText();
     expect(text).toContain('**Enhanced Transactions API** (Legacy)');
-    expect(text).toContain('**Gatekeeper** (Beta)');
+    expect(text).toContain('**Preprocessed Transactions** (Beta)');
+  });
+
+  // Gatekeeper is the default behind mainnet.helius-rpc.com, not a product to adopt.
+  it('keeps mainnet as the default endpoint and Z2 as a measured alternative', async () => {
+    const text = await catalogText();
+    const entry = entryFor(text, 'Standard RPC');
+
+    expect(text).not.toContain('**Gatekeeper**');
+    expect(text).not.toMatch(/replace `mainnet\.helius-rpc\.com` with `beta\./i);
+    expect(entry).toContain('`https://mainnet.helius-rpc.com/?api-key=<key>`');
+    expect(entry).toContain('nothing to configure');
+    expect(entry).toContain('`lookupHeliusDocs` topic `troubleshoot-network`');
+    expect(entry.indexOf('measure first')).toBeLessThan(entry.indexOf('mainnet.global.z2.helius-rpc.com'));
   });
 });
 

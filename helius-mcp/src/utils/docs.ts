@@ -101,8 +101,12 @@ export const DOCS_INDEX: Record<string, { path: string; description: string }> =
     description: 'Preprocessed Transactions (beta): preprocessedSubscribe pre-execution transaction stream over WebSocket, paid plans',
   },
   gatekeeper: {
-    path: '/gatekeeper/llms.txt',
-    description: 'Gatekeeper (beta): the beta.helius-rpc.com endpoint that also hosts Parsed Streams, Preconfirmations, and Preprocessed Transactions',
+    path: '/faqs/gatekeeper.md',
+    description: 'Gatekeeper FAQs: Helius\'s edge gateway behind mainnet.helius-rpc.com, why Helius is fast, the Z2 Cloudflare route, which products still use beta.helius-rpc.com, and Method not found on mainnet',
+  },
+  'troubleshoot-network': {
+    path: '/rpc/troubleshoot-network-issues.md',
+    description: 'Troubleshoot slow or failing RPC/WebSocket requests (latency, timeouts, dropped connections): measure where the time goes, compare the default and Z2 routes, trace the path, what to send support',
   },
   'admin-api': {
     path: '/api-reference/admin.md',
@@ -199,7 +203,10 @@ const PRODUCT_ROUTES: Array<[RegExp, string]> = [
   [/preprocessed/, 'preprocessed-transactions'],
   [/\bmev\b/, 'mev-protect'],
   [/rebate/, 'backrun-rebates'],
-  [/gatekeeper|beta\.helius-rpc/, 'gatekeeper'],
+  [/gatekeeper|beta\.helius-rpc|\bz2\b|method not found/, 'gatekeeper'],
+  // Symptoms, not products: a slow or dropped connection is almost always the
+  // network path, whichever product the query names.
+  [/\bslow\b|time[sd]?[\s-]?out|timing out|high latency|latency (spike|issue|problem)|dropp(ed|ing)|disconnect|connection (reset|refused|error|issue|problem)|network (issue|problem)|connectivity|\bmtr\b|traceroute/, 'troubleshoot-network'],
   [/embedded wallet|wallet[\s-]as[\s-]a[\s-]service|\bwaas\b|wallet[\s-]kit/, 'waas'],
   [/privacy|confidential|shielded|zolana/, 'privacy'],
   [/admin api|project usage|credit usage|credits used/, 'admin-api'],

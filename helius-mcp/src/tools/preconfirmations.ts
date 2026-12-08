@@ -27,7 +27,7 @@ export function registerPreconfirmationTools(registry: ActionRegistry) {
 
       let coverage: PreConfCoverage;
       try {
-        // Gatekeeper serves mainnet only, so this is mainnet coverage on any network setting.
+        // Preconfirmations are mainnet only, so this is mainnet coverage on any network setting.
         coverage = await rpcRequest<PreConfCoverage>('getPreConfCoverage', undefined, ctx, GATEKEEPER_RPC_URL);
       } catch (err) {
         return handleToolError(err, 'Preconfirmations Coverage Error');
@@ -52,7 +52,7 @@ export function registerPreconfirmationTools(registry: ActionRegistry) {
 
   registry.registerAction(
     'preconfSubscribe',
-    'BEST FOR: latency-critical trading that needs the earliest transaction signal, before shredding. Returns a validated `preconfSubscribe` request for the Gatekeeper WebSocket and helius-sdk code that subscribes and decodes the binary notifications; does not open a connection itself. Filter by source (Helius, with execution status, or Jito BAM), status, region, accounts, signers, signatures, and instruction data. A preconfirmation is an early signal, not a guarantee, and the stream has gaps: check getPreConfCoverage. Paid plans (Developer and up). Cost: each open subscription pays the greater of 300 credits or 10 credits per message in every slot that delivers a message.',
+    'BEST FOR: latency-critical trading that needs the earliest transaction signal, before shredding. Returns a validated `preconfSubscribe` request for `wss://beta.helius-rpc.com` and helius-sdk code that subscribes and decodes the binary notifications; does not open a connection itself. Filter by source (Helius, with execution status, or Jito BAM), status, region, accounts, signers, signatures, and instruction data. A preconfirmation is an early signal, not a guarantee, and the stream has gaps: check getPreConfCoverage. Paid plans (Developer and up). Cost: each open subscription pays the greater of 300 credits or 10 credits per message in every slot that delivers a message.',
     {
       includeSource: z.array(z.enum(['helius', 'bam'])).optional().describe('Sources to receive: "helius" (carries execution status) and/or "bam" (Jito BAM, status unknown). Omit for both.'),
       failed: z.boolean().optional().describe('true: only failed transactions. false: only successful ones. Omit for every status.'),

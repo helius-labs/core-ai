@@ -19,8 +19,19 @@ const ERROR_CODES: Record<string, { meaning: string; causes: string[]; fixes: st
   },
   '-32601': {
     meaning: 'Method Not Found',
-    causes: ['Typo in method name', 'Method not supported on this endpoint'],
-    fixes: ['Check method name spelling', 'Verify method is available on your plan'],
+    causes: [
+      'Typo in method name',
+      'Method not supported on this endpoint',
+      '`parsedTransactionSubscribe`, `preconfSubscribe`, `preprocessedSubscribe`, or Sender over WebSocket sent to `mainnet.helius-rpc.com`, which does not serve them',
+      'An RPC call such as `getSlot` sent over a WebSocket connection to `mainnet.helius-rpc.com`',
+    ],
+    fixes: [
+      'Check method name spelling',
+      'Verify method is available on your plan',
+      'Connect to `wss://beta.helius-rpc.com` for Parsed Streams, Preconfirmations, and Preprocessed Transactions, and `wss://beta.helius-rpc.com/fast` for Sender over WebSocket',
+      'Send RPC calls over HTTPS to `https://mainnet.helius-rpc.com`',
+      'Details: `lookupHeliusDocs` topic `gatekeeper`',
+    ],
   },
   '-32602': {
     meaning: 'Invalid Params',
@@ -124,8 +135,41 @@ const ERROR_CODES: Record<string, { meaning: string; causes: string[]; fixes: st
       'Implement automatic reconnection',
       'Reduce subscriptions per connection',
       'Use multiple connections for large subscription sets',
+      'If disconnects persist, diagnose the network path: `troubleshootError` code `network`',
     ],
   },
+  network: {
+    meaning: 'Slow, Timing-Out, or Dropped Requests (network path)',
+    causes: [
+      'Long or congested network path between the app and Helius (most common)',
+      'Slow DNS resolver',
+      'A new TLS connection per request instead of reusing one',
+      'App hosted far from its users or from Helius RPC locations',
+      'An active Helius incident',
+    ],
+    fixes: [
+      'Check https://status.helius.dev for an incident',
+      'Time a light `getSlot` request with `curl -w` from where the app runs, to see whether DNS, connect, TLS, or time to first byte is slow',
+      'Reuse connections (HTTP keep-alive, one persistent WebSocket with pings)',
+      'Keep `mainnet.helius-rpc.com` as the default. Only if connect/TLS times stay high from a specific region (e.g. Russia, South America, Africa) or mobile network, measure the Z2 route `mainnet.global.z2.helius-rpc.com` (mainnet only, through Cloudflare) against it and switch if it is consistently faster',
+      'Trace the path with `mtr` or `traceroute`, then send support the location, hostname, timings, trace, and UTC timestamps',
+      'Full steps and comparison script: `lookupHeliusDocs` topic `troubleshoot-network`',
+    ],
+  },
+};
+
+// Symptom names that resolve to an ERROR_CODES entry. `000` is curl's code for
+// a connection that failed or timed out.
+const ERROR_ALIASES: Record<string, string> = {
+  network: 'network',
+  timeout: 'network',
+  timedout: 'network',
+  etimedout: 'network',
+  econnreset: 'network',
+  econnrefused: 'network',
+  latency: 'network',
+  slow: 'network',
+  '000': 'network',
 };
 
 export function registerGuideTools(registry: ActionRegistry) {
@@ -231,11 +275,13 @@ export function registerGuideTools(registry: ActionRegistry) {
     {
       errorCode: z
         .string()
-        .describe('Error code to troubleshoot (e.g., "-32603", "429", "1006")'),
+        .describe('Error code to troubleshoot (e.g., "-32603", "429", "1006"), or "network" for slow, timing-out, or dropped requests'),
     },
     async ({ errorCode }) => {
       const lines: string[] = [];
-      const code = errorCode.replace(/^-/, '-'); // Normalize
+      const trimmed = errorCode.trim();
+      const lower = trimmed.toLowerCase().replace(/[\s_-]/g, '');
+      const code = ERROR_CODES[trimmed] ? trimmed : ERROR_ALIASES[lower] ?? trimmed;
 
       const error = ERROR_CODES[code];
 
@@ -258,6 +304,7 @@ export function registerGuideTools(registry: ActionRegistry) {
         lines.push('3. Check your plan limits in dashboard');
         lines.push('4. Try the request with curl to isolate client issues');
         lines.push('5. Contact support with request ID if persistent');
+        lines.push('', 'For slow, timing-out, or dropped requests, use `troubleshootError` code `network` or `lookupHeliusDocs` topic `troubleshoot-network`.');
 
         // Only show full reference table when code is unknown
         lines.push('', '## Common Error Codes Reference', '');

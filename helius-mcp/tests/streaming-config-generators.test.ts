@@ -103,7 +103,7 @@ describe('parsedTransactionSubscribe', () => {
     expect(text).toContain('at most 64 characters');
   });
 
-  it('warns that Gatekeeper streams mainnet when the session is on devnet', async () => {
+  it('warns that beta.helius-rpc.com streams mainnet when the session is on devnet', async () => {
     setNetwork('devnet');
     const { text } = await call('parsedTransactionSubscribe', { programs: [JUP] });
     expect(text).toContain('The session is on devnet');

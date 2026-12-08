@@ -161,9 +161,10 @@ export function getEnhancedWebSocketUrl(ctx?: RequestContext | null): string {
 }
 
 /**
- * Gatekeeper WebSocket URL for Parsed Streams, Preconfirmations, and
- * Preprocessed Transactions, for display, with the key placeholdered.
- * Gatekeeper serves mainnet only, so this ignores the network setting.
+ * WebSocket URL for Parsed Streams, Preconfirmations, and Preprocessed
+ * Transactions, for display, with the key placeholdered. These streams are
+ * served on `beta.helius-rpc.com`, not `mainnet.helius-rpc.com` (which returns
+ * `-32601` for them), and on mainnet only, so this ignores the network setting.
  */
 export function getGatekeeperWebSocketUrl(): string {
   return `wss://beta.helius-rpc.com/?api-key=${API_KEY_PLACEHOLDER}`;
@@ -226,8 +227,10 @@ export async function loadSignerOrFail(): Promise<{ secretKey: Uint8Array; walle
 }
 
 /**
- * Helius's Gatekeeper endpoint. Serves Preconfirmations, Parsed Streams, and
- * Preprocessed Transactions, on mainnet only.
+ * The `beta.helius-rpc.com` host. Both it and `mainnet.helius-rpc.com` run on
+ * Gatekeeper, Helius's edge gateway, but only `beta.` serves the Preconfirmations,
+ * Parsed Streams, and Preprocessed Transactions streams and Sender over
+ * WebSocket, on mainnet only. The docs use it for `getPreConfCoverage` too.
  */
 export const GATEKEEPER_RPC_URL = 'https://beta.helius-rpc.com';
 
@@ -236,7 +239,7 @@ export const GATEKEEPER_RPC_URL = 'https://beta.helius-rpc.com';
  * For reads only: transient failures are retried.
  *
  * Defaults to the caller's network RPC endpoint; pass `GATEKEEPER_RPC_URL` for
- * Gatekeeper methods. A JSON-RPC error is thrown as `RPC error <code>: <message>`,
+ * methods documented on `beta.helius-rpc.com`. A JSON-RPC error is thrown as `RPC error <code>: <message>`,
  * and an HTTP failure as `HTTP <status>: <body>` so `handleToolError` maps it.
  */
 export async function rpcRequest<T>(

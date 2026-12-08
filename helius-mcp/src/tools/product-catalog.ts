@@ -42,6 +42,7 @@ export const PRODUCT_CATALOG: Record<string, CatalogProduct> = {
     creditCostPerCall: '1-10 credits',
     minimumPlan: 'agent',
     docKey: 'rpc',
+    integration: '`https://mainnet.helius-rpc.com/?api-key=<key>` (or `devnet.helius-rpc.com`). Mainnet already runs on Gatekeeper, Helius\'s edge gateway, so there is nothing to configure. `beta.helius-rpc.com` is only for the Parsed Streams, Preconfirmations, and Preprocessed WebSocket streams and Sender over WebSocket. For slow requests in specific regions or on mobile networks, measure first (`lookupHeliusDocs` topic `troubleshoot-network`); `mainnet.global.z2.helius-rpc.com`, a mainnet-only route through Cloudflare, is the alternative to try.',
     description: 'Core Solana RPC for native SOL balances, account data, block info, and network status. Foundation for any Solana app.',
   },
   'enhanced-transactions': {
@@ -195,16 +196,6 @@ export const PRODUCT_CATALOG: Record<string, CatalogProduct> = {
     status: 'beta',
     integration: 'WebSocket `preprocessedSubscribe` on `wss://beta.helius-rpc.com`. No SDK helper yet. 10 concurrent connections per API key.',
     description: 'Pre-execution transaction data over WebSocket without deshredding, filtered by included, excluded, or required accounts. Successor to the preprocessed LaserStream gRPC feed, which will be deprecated.',
-  },
-  'gatekeeper': {
-    name: 'Gatekeeper',
-    mcpTools: [],
-    creditCostPerCall: 'No additional cost',
-    minimumPlan: 'agent',
-    docKey: 'gatekeeper',
-    status: 'beta',
-    integration: 'Replace `mainnet.helius-rpc.com` with `beta.helius-rpc.com` for HTTP and WebSocket traffic. LaserStream is not yet available on it.',
-    description: 'Opt-in next-generation endpoint for Helius RPC, WebSockets, DAS, ZK Compression, and Priority Fees, slated to become the default. It is also the only host for Parsed Streams, Preconfirmations, and Preprocessed Transactions.',
   },
   'token-transfers': {
     name: 'Token Transfers',
