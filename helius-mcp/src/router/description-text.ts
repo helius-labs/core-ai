@@ -87,7 +87,7 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
   listHeliusDocTopics: 'The topics lookupHeliusDocs accepts.',
   getHeliusCreditsInfo: 'Credit cost table for Helius APIs.',
   getRateLimitInfo: 'Rate limits and credit costs per API method, by plan.',
-  troubleshootError: 'Cause and fix for a Helius or Solana error: JSON-RPC code, HTTP status, or WebSocket close code. Use first for any error.',
+  troubleshootError: 'Cause and fix for a Helius or Solana error: JSON-RPC code, HTTP status, or WebSocket close code, or `network` for slow, timing-out, or dropped requests. Use first for any error.',
   recommendStack: 'Helius products, actions, credit costs, and minimum plan for an app you describe.',
   getSIMD: 'A Solana Improvement Document by number, in full.',
   listSIMDs: 'All SIMD numbers and titles.',

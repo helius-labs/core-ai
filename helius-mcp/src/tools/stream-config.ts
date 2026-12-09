@@ -3,7 +3,7 @@ import { mcpError, mcpText, warnAddressConflicts, warnInvalidAddresses } from '.
 import type { RequestContext } from '../utils/request-context.js';
 
 /**
- * Shared pieces of the Gatekeeper subscription config generators
+ * Shared pieces of the `wss://beta.helius-rpc.com` subscription config generators
  * (`parsedTransactionSubscribe`, `preconfSubscribe`, `preprocessedSubscribe`).
  * They validate a filter and print a ready-to-run subscription; none of them
  * opens a connection.
@@ -41,10 +41,10 @@ export function addressWarnings(
   return warnings;
 }
 
-/** Gatekeeper serves mainnet only; say so when the session is on devnet. */
+/** These streams are served on mainnet only; say so when the session is on devnet. */
 export function devnetWarning(ctx: RequestContext | null): string[] {
   return getNetwork(ctx) === 'devnet'
-    ? ['The session is on devnet, but this stream is served by Gatekeeper (`wss://beta.helius-rpc.com`), which the docs list for mainnet only. The config below streams mainnet.']
+    ? ['The session is on devnet, but this stream is served only on `wss://beta.helius-rpc.com`, which the docs list for mainnet only. The config below streams mainnet.']
     : [];
 }
 

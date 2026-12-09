@@ -521,7 +521,7 @@ catalog.getPreConfCoverage = makeEntry('getPreConfCoverage', {
   handleEligibility: false,
 });
 
-// Gatekeeper subscription config generators: they validate a filter and
+// `wss://beta.helius-rpc.com` subscription config generators: they validate a filter and
 // print code, like transactionSubscribe, and never open a connection.
 catalog.parsedTransactionSubscribe = makeEntry('parsedTransactionSubscribe', {
   capabilityGate: gate('agent', 'Parsed Streams on every plan'),

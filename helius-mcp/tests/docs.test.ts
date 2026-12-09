@@ -50,10 +50,16 @@ describe('DOCS_INDEX', () => {
     for (const key of [
       'parsed-events', 'parsed-streams', 'pre-confirmations', 'preprocessed-transactions',
       'mev-protect', 'backrun-rebates', 'gatekeeper', 'admin-api', 'waas', 'privacy',
-      'historical-accounts',
+      'historical-accounts', 'troubleshoot-network',
     ]) {
       expect(DOCS_INDEX[key], key).toBeDefined();
     }
+  });
+
+  it('points gatekeeper at the FAQ, not the removed product pages', () => {
+    expect(DOCS_INDEX.gatekeeper.path).toBe('/faqs/gatekeeper.md');
+    expect(DOCS_INDEX['troubleshoot-network'].path).toBe('/rpc/troubleshoot-network-issues.md');
+    expect(DOCS_INDEX.gatekeeper.description).not.toContain('(beta)');
   });
 
   it('resolves every topic against the published docs site and nowhere else', async () => {
@@ -81,6 +87,47 @@ describe('inferDocTopic', () => {
     expect(inferDocTopic('earn rebates on sends')).toBe('backrun-rebates');
     expect(inferDocTopic('embedded wallet for my app')).toBe('waas');
     expect(inferDocTopic('check my project credit usage')).toBe('admin-api');
+  });
+
+  it('routes connection symptoms to network troubleshooting ahead of topic names and keywords', () => {
+    expect(inferDocTopic('my rpc requests are slow')).toBe('troubleshoot-network');
+    expect(inferDocTopic('getProgramAccounts keeps timing out')).toBe('troubleshoot-network');
+    expect(inferDocTopic('request timeout from Brazil')).toBe('troubleshoot-network');
+    expect(inferDocTopic('websocket keeps disconnecting')).toBe('troubleshoot-network');
+    expect(inferDocTopic('dropped websocket connection')).toBe('troubleshoot-network');
+    expect(inferDocTopic('high latency on mobile')).toBe('troubleshoot-network');
+  });
+
+  it('leaves a product phrase ahead of a symptom', () => {
+    expect(inferDocTopic('preconf stream disconnects')).toBe('pre-confirmations');
+  });
+
+  it('sends transaction-landing problems to Sender, not network troubleshooting', () => {
+    for (const query of [
+      'my transactions are being dropped',
+      'transaction timed out blockhash expired',
+      'sender transactions dropped',
+      'dropped transactions during congestion',
+      'tx not landing',
+      'blockhash not found when sending',
+    ]) {
+      expect(inferDocTopic(query), query).toBe('sender');
+    }
+  });
+
+  it('does not treat other transaction or wallet questions as network symptoms', () => {
+    expect(inferDocTopic('transaction history is slow')).toBe('parsed-events');
+    expect(inferDocTopic('phantom wallet disconnect')).toBe('wallet-api');
+    for (const query of ['transaction history is slow', 'phantom wallet disconnect', 'landing page timeout']) {
+      expect(inferDocTopic(query), query).not.toBe('troubleshoot-network');
+    }
+  });
+
+  it('routes Gatekeeper, Z2, and beta host questions to the Gatekeeper FAQ', () => {
+    expect(inferDocTopic('what is gatekeeper')).toBe('gatekeeper');
+    expect(inferDocTopic('should I use the z2 endpoint')).toBe('gatekeeper');
+    expect(inferDocTopic('do I still need beta.helius-rpc.com')).toBe('gatekeeper');
+    expect(inferDocTopic('Method not found on mainnet websocket')).toBe('gatekeeper');
   });
 
   it('prefers an exact topic name, longest first', () => {

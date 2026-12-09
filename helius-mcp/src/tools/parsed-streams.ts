@@ -89,7 +89,7 @@ export function registerParsedStreamsTools(registry: ActionRegistry) {
 
   registry.registerAction(
     'parsedTransactionSubscribe',
-    'BEST FOR: streaming decoded transactions for specific programs or accounts, filtered server-side by program, instruction name, and account role. Successor to Enhanced Transaction webhooks for parsed real-time pipelines. Returns a validated `parsedTransactionSubscribe` request for the Gatekeeper WebSocket and helius-sdk code that subscribes and reconnects; does not open a connection itself. Take instruction and role names from `describeProgram`: a guessed name is valid but matches nothing. All plans. Cost: 1 credit per delivered event.',
+    'BEST FOR: streaming decoded transactions for specific programs or accounts, filtered server-side by program, instruction name, and account role. Successor to Enhanced Transaction webhooks for parsed real-time pipelines. Returns a validated `parsedTransactionSubscribe` request for `wss://beta.helius-rpc.com` and helius-sdk code that subscribes and reconnects; does not open a connection itself. Take instruction and role names from `describeProgram`: a guessed name is valid but matches nothing. All plans. Cost: 1 credit per delivered event.',
     {
       programs: z.array(z.string()).optional().describe('Program IDs to match (base58 addresses, not names). OR within the list. Up to 10. At least one of programs or accountInclude is required.'),
       instructionNames: z.array(z.string()).optional().describe('Decoded instruction names from describeProgram, such as "route". OR within the list. Up to 50.'),
