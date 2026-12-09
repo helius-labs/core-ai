@@ -56,7 +56,7 @@ describe('streaming config generators never print the configured key', () => {
   it('has Enhanced WebSocket example code read the key from the environment', async () => {
     for (const [action, params] of [['transactionSubscribe', { accountInclude: [SOL] }], ['accountSubscribe', { account: SOL }]] as const) {
       const { text } = await call('heliusStreaming', action, params);
-      expect(text).toContain('new WebSocket(`wss://atlas-mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`)');
+      expect(text).toContain('new WebSocket(`wss://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`)');
     }
   });
 });
@@ -74,7 +74,7 @@ describe('without a key', () => {
   it('still serves the Enhanced WebSocket docs, which need no key', async () => {
     const { text, isError } = await call('heliusKnowledge', 'getEnhancedWebSocketInfo');
     expect(isError, text).toBeFalsy();
-    expect(text).toContain('wss://atlas-mainnet.helius-rpc.com/?api-key=YOUR_HELIUS_API_KEY');
+    expect(text).toContain('wss://mainnet.helius-rpc.com/?api-key=YOUR_HELIUS_API_KEY');
   });
 
   it('still asks for a key before generating an Enhanced WebSocket subscription', async () => {
