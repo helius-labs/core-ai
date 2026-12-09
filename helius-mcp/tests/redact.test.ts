@@ -48,7 +48,7 @@ describe('redactSecrets outside shared-credential mode', () => {
   });
 
   it('leaves a WebSocket URL usable', () => {
-    const url = `wss://atlas-mainnet.helius-rpc.com/?api-key=${KEY}`;
+    const url = `wss://mainnet.helius-rpc.com/?api-key=${KEY}`;
     expect(redactSecrets(url)).toBe(url);
   });
 });
@@ -81,9 +81,9 @@ describe('redactSecrets in shared-credential mode', () => {
   it('redacts a key in a ws URL and keeps the host readable', () => {
     shared();
     registerSecret(KEY);
-    const out = redactSecrets(`wss://atlas-mainnet.helius-rpc.com/?api-key=${KEY}`);
+    const out = redactSecrets(`wss://mainnet.helius-rpc.com/?api-key=${KEY}`);
     expect(out).not.toContain(KEY);
-    expect(out).toContain('atlas-mainnet.helius-rpc.com');
+    expect(out).toContain('mainnet.helius-rpc.com');
   });
 
   it('stops at the next query param rather than eating the rest of the URL', () => {

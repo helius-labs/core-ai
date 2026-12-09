@@ -35,7 +35,7 @@ vi.mock('../src/utils/helius.js', () => ({
     getAssetBatch,
     getAsset,
   })),
-  getEnhancedWebSocketUrl: vi.fn(() => 'wss://atlas-mainnet.helius-rpc.com/?api-key=test'),
+  getEnhancedWebSocketUrl: vi.fn(() => 'wss://mainnet.helius-rpc.com/?api-key=test'),
   getLaserstreamUrl: vi.fn(() => 'https://laserstream-mainnet-ewr.helius-rpc.com'),
   getNetwork: vi.fn(() => 'mainnet-beta'),
   setApiKey: vi.fn(),

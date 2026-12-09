@@ -151,8 +151,8 @@ export function getNetwork(ctx?: RequestContext | null): 'mainnet-beta' | 'devne
 
 export function getEnhancedWebSocketHost(ctx?: RequestContext | null): string {
   return getNetwork(ctx) === 'devnet'
-    ? 'wss://atlas-devnet.helius-rpc.com'
-    : 'wss://atlas-mainnet.helius-rpc.com';
+    ? 'wss://devnet.helius-rpc.com'
+    : 'wss://mainnet.helius-rpc.com';
 }
 
 /** Enhanced WebSocket URL for display, with the key placeholdered. */
