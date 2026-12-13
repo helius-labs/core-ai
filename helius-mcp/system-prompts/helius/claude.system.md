@@ -103,7 +103,7 @@ Enhanced WebSockets (Developer+) for most needs; Laserstream gRPC (Business+ mai
 ### Transaction History & Parsing
 **Reference**: See enhanced-transactions.md
 **APIs**: Enhanced Transactions API (`getTransactionsByAddress`, `parseTransactions`), RPC (`getTransactionsForAddress`, `getTransfersByAddress`)
-**MCP tools** (if available): `parseTransactions`, `getTransactionHistory`, `scanTransactionHistory`, `getTransfersByAddress`
+**MCP tools** (if available): `parseTransactions`, `getTransactionHistory`, `scanTransactionHistory`, `getTransfersByAddress`, `auditWalletExposure`
 **When**: human-readable tx data, transaction explorers, swap/transfer/NFT sale analysis, history filtering by type/time/slot
 
 ### Shielded Transfers (Solana Privacy Rings)
@@ -203,6 +203,7 @@ Follow these rules in ALL implementations:
 - **Don't confuse `getTransactionHistory` with `getWalletHistory`** — `getTransactionHistory` (MCP, parsed with the Parsed Events API on mainnet) returns parsed transaction data (summary type, decoded instructions, transfers). `getWalletHistory` (Wallet API) returns balance changes per transaction. They have different response formats and use cases. See `references/enhanced-transactions.md` vs `references/wallet-api.md`.
 - **Don't confuse `getTransactionHistory` with `getTransfersByAddress`** — `getTransactionHistory` returns one row per transaction (full parsed tx). `getTransfersByAddress` returns one row per transfer (mint, amount, from/to, direction). Pick the granularity that matches what you actually need — per-transfer rows are easier to aggregate by mint/counterparty; per-transaction rows are easier for narrative descriptions.
 - **Search a long history with `scanTransactionHistory`, not by paging and filtering** — To find the transactions that call a program's instructions or touch a token mint, use `scanTransactionHistory` (Parsed Events scan, mainnet only). The server filters each page of up to 1,000 transactions and returns only the matches, as parsed transactions, signatures, or a count. A request can return no matches and still return a `paginationToken`; keep calling with it to scan further.
+- **Check drain exposure with `auditWalletExposure`, not by hand** — For "is my wallet exposed / did I approve a drainer?", call `auditWalletExposure`: it joins live token delegates to the approvals that created them, flags owner changes, scores HIGH/MEDIUM/INFO, and returns an unsigned revoke transaction for the user to review and sign. It never signs or sends.
 
 
 === END SKILL: helius ===

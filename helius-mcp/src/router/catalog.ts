@@ -571,6 +571,12 @@ catalog.scanTransactionHistory = makeEntry('scanTransactionHistory', {
   continuationModel: 'transactionHistory',
 });
 
+// One-shot audit: live state + capped history scan, no continuation to replay.
+catalog.auditWalletExposure = makeEntry('auditWalletExposure', {
+  responseFamily: 'record',
+  defaultDetail: 'standard',
+});
+
 catalog.getTransfersByAddress = makeEntry('getTransfersByAddress', {
   responseFamily: 'history',
   defaultDetail: 'standard',

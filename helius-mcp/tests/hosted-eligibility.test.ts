@@ -26,6 +26,7 @@ describe('the hosted surface', () => {
     // in the failing diff. Update deliberately, and say why in the PR.
     expect(getHostedActions()).toEqual([
       'accountSubscribe',
+      'auditWalletExposure',
       'batchWalletIdentity',
       'createWebhook',
       'deleteWebhook',

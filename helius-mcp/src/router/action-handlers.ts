@@ -4,6 +4,7 @@ import { registerConfigTools } from '../tools/config.js';
 import { registerPlanTools } from '../tools/plans.js';
 import { registerBalanceTools } from '../tools/balance.js';
 import { registerTransactionTools } from '../tools/transactions.js';
+import { registerWalletExposureTools } from '../tools/wallet-exposure.js';
 import { registerAssetTools } from '../tools/assets.js';
 import { registerAccountTools } from '../tools/accounts.js';
 import { registerHistoricalAccountTools } from '../tools/historical-accounts.js';
@@ -147,6 +148,7 @@ export function registerActionHandlers(registry: ActionRegistry): void {
   registerPlanTools(registry);
   registerBalanceTools(registry);
   registerTransactionTools(registry);
+  registerWalletExposureTools(registry);
   registerAssetTools(registry);
   registerAccountTools(registry);
   registerHistoricalAccountTools(registry);

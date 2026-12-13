@@ -58,7 +58,7 @@ export const PRODUCT_CATALOG: Record<string, CatalogProduct> = {
   },
   'parsed-events': {
     name: 'Parsed Events API',
-    mcpTools: ['parseTransactions', 'getTransactionHistory', 'scanTransactionHistory'],
+    mcpTools: ['parseTransactions', 'getTransactionHistory', 'scanTransactionHistory', 'auditWalletExposure'],
     creditCostPerCall: '10 credits per request; scan adds 1 per history page scanned (up to 1,000 transactions each)',
     minimumPlan: 'agent',
     docKey: 'parsed-events',
