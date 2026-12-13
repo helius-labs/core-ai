@@ -43,6 +43,7 @@ export const HELIUS_TRANSACTION_ACTIONS = [
   'getTransactionHistory',
   'scanTransactionHistory',
   'getTransfersByAddress',
+  'auditWalletExposure',
 ] as const;
 
 export const HELIUS_CHAIN_ACTIONS = [

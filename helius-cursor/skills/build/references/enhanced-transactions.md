@@ -20,6 +20,7 @@ Use these endpoints for transaction analysis — available via MCP tools, SDK me
 | `getTransactionsByAddress` | Get parsed transaction history for a wallet via the Enhanced Transactions API. | ~110 | REST: `GET /v0/addresses/{addr}/transactions`, SDK: `helius.enhanced.getTransactionsByAddress()` |
 | `getTransactionsForAddress` | Get transaction history via RPC with advanced filters. Handles `getSignaturesForAddress` + enrichment internally. | ~10-110 | [REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`, MCP: `getTransactionHistory` (mode: `raw`) |
 | `scanTransactionHistory` | Search an address's history server-side for transactions that call specific programs or instructions, or touch specific token mints. Returns only the matches. Mainnet only. | 10 + 1 per history page scanned (up to 1,000 txs a page; at most 20 at the default budget) | REST: `POST /v1/parsed-events/scan`, SDK: `helius.parsedEvents.scan()` (helius-sdk 3.4.0+), MCP: `scanTransactionHistory` |
+| `auditWalletExposure` | Check a wallet for token drain exposure: live SPL Token and Token-2022 delegates joined to the approvals that created them, owner changes, HIGH/MEDIUM/INFO scores, and an unsigned revoke transaction. Never signs. Mainnet only. | Scan credits, capped by `maxCredits` (default 100), plus standard RPC | MCP: `auditWalletExposure` (Scan + `getTokenAccountsByOwner`) |
 | `getTransfersByAddress` | RPC method that returns **one row per token/SOL transfer** (not per transaction) with rich filters: mint, direction (in/out/any), counterparty (`with`), time/slot/amount ranges, SOL/WSOL display mode. | RPC | SDK: `helius.getTransfersByAddress([address, config])`, MCP: `getTransfersByAddress` |
 
 Related endpoint (Wallet API, covered in `wallet-api.md`):
@@ -37,6 +38,7 @@ Related endpoint (Wallet API, covered in `wallet-api.md`):
 | Get a lightweight list of signatures for a wallet | `getTransactionsForAddress` (signatures mode) | [REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`, MCP: `getTransactionHistory` (mode: `signatures`) |
 | Filter by time range, slot range, or status | `getTransactionsForAddress` (with filters) | [REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`, MCP: `getTransactionHistory` (mode: `raw`) |
 | Find the transactions in a long history that call a program's instructions or touch a mint | `scanTransactionHistory` | REST: `POST /v1/parsed-events/scan`, SDK: `helius.parsedEvents.scan()`, MCP: `scanTransactionHistory` |
+| Check whether a wallet has live token approvals or owner changes a drainer could use, and get a revoke | `auditWalletExposure` | MCP: `auditWalletExposure` (Scan with discriminators `04`/`05`/`06`/`0d` + `getTokenAccountsByOwner`) |
 | List per-transfer rows (mint/amount/from/to) for an address | `getTransfersByAddress` | SDK: `helius.getTransfersByAddress([address, config])`, MCP: `getTransfersByAddress` |
 | Aggregate transfers by mint or counterparty | `getTransfersByAddress` with `mint` / `with` filters | SDK / MCP |
 | See balance changes per transaction | `getWalletHistory` (Wallet API) | REST / MCP |
@@ -137,6 +139,16 @@ Searches one address's history server-side with the Parsed Events scan endpoint 
 - When scanning a wallet for a mint, set `tokenAccounts: "balanceChanged"`, or transfers that touch only the wallet's token account are missed.
 
 A request stops at the first of: `limit` matches, the budget, the end of the history or window, or the request time limit. It can return no matches and still return a `paginationToken`, so keep calling while one is present. Cost: 10 credits plus 1 per history page scanned (a page holds up to 1,000 transactions), so at most 20 credits per request at the default budget.
+
+## auditWalletExposure
+
+One-call drain check for a wallet. It reads the wallet's live SPL Token and Token-2022 accounts (`getTokenAccountsByOwner`, jsonParsed), scans its history for approve, approve_checked, revoke, and set_authority (Scan with discriminators `04`, `05`, `0d`, `06`, since instruction names are rejected on the token programs), and joins each live delegate to the approval that created it, naming the program that requested it.
+
+- **HIGH**: a live delegate over a funded account, or a token account whose owner was changed away from the wallet (mint-time `initialize_account` + `set_authority` handoffs are skipped).
+- **MEDIUM**: a live delegate over an empty account.
+- **INFO**: past approvals that are no longer live.
+
+It returns an **unsigned** revoke transaction for the live delegates (fee payer = the wallet, up to 20 revokes) and never signs or sends. History is paged while a `paginationToken` is present, even on empty pages, until `maxCredits` (default 100) is reached; the result says when the scan stopped early.
 
 ## Token Account Filtering
 

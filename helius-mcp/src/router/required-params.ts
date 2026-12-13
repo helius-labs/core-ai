@@ -24,6 +24,7 @@ export const ACTION_REQUIRED_PARAMS: Partial<Record<ActionName, string[]>> = {
   getTransactionHistory: ['address'],
   scanTransactionHistory: ['address'],
   getTransfersByAddress: ['address'],
+  auditWalletExposure: ['address'],
 
   // Asset
   getAssetsByOwner: ['address'],

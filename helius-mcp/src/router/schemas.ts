@@ -118,6 +118,8 @@ export const HELIUS_TRANSACTION_SCHEMA = withTelemetry({
   mints: z.array(z.looseObject({})).optional(),
   returnShape: optionalString(),
   maxScannedTransactions: optionalNumber(),
+  // auditWalletExposure
+  maxCredits: optionalNumber(),
 });
 
 export const HELIUS_CHAIN_SCHEMA = withTelemetry({
