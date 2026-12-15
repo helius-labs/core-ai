@@ -22,12 +22,18 @@ export function registerNetworkTools(registry: ActionRegistry) {
 
         // Fire all requests in parallel — Kit returns bigint for numeric fields
         // wrapAutoSend in the SDK already calls .send() on pending RPC requests
-        const [epochInfo, supplyResult, version, perfSamples] = await Promise.all([
+        // allSettled, so one failed call (e.g. getSupply timing out) doesn't hide the others
+        const settled = await Promise.allSettled([
           (helius as any).getEpochInfo(),
           (helius as any).getSupply(),
           (helius as any).getVersion(),
           (helius as any).getRecentPerformanceSamples(Math.max(1, Math.min(samples, 720))),
         ]);
+        const failed = settled.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+        if (failed.length === settled.length) throw failed[0].reason;
+        const [epochInfo, supplyResult, version, perfSamples] = settled.map((r) =>
+          r.status === 'fulfilled' ? r.value : undefined,
+        );
 
         const lines = ['**Solana Network Status**', ''];
 
@@ -100,6 +106,12 @@ export function registerNetworkTools(registry: ActionRegistry) {
         // Version — no bigint issues
         if (version) {
           lines.push(`**Cluster Version:** ${version['solana-core']}`);
+        }
+
+        const unavailable = ['Epoch info', 'SOL supply', 'Cluster version', 'TPS']
+          .filter((_, i) => settled[i].status === 'rejected');
+        if (unavailable.length > 0) {
+          lines.push('', `**Unavailable:** ${unavailable.join(', ')} (request failed)`);
         }
 
         return mcpText(lines.join('\n'));
