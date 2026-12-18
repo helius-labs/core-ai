@@ -66,7 +66,7 @@ const SHARED_REFS_DIR = join(ROOT, "helius-skills", "shared", "references");
  */
 const SHARED_REF_DOCS: Record<string, string> = {
   "das": "https://www.helius.dev/docs/das-api",
-  "enhanced-transactions": "https://www.helius.dev/docs/enhanced-transactions/overview",
+  "enhanced-transactions": "https://www.helius.dev/docs/parsed-events",
   "laserstream": "https://www.helius.dev/docs/laserstream",
   "onboarding": "https://www.helius.dev/docs/agents/overview",
   "priority-fees": "https://www.helius.dev/docs/priority-fee-api",

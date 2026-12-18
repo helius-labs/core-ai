@@ -10,7 +10,7 @@ Accept cryptocurrency payments using Phantom Connect for signing and Helius infr
 3. Frontend receives serialized transaction
 4. Phantom signs (signTransaction)
 5. Submit to Helius Sender
-6. Backend verifies on-chain (Helius Enhanced Transactions API)
+6. Backend verifies on-chain (Helius Parsed Events API): succeeded, right payer, recipient, and amount, signature not already used
 7. Fulfill order
 ```
 
@@ -225,12 +225,15 @@ async function payWithUSDC(solana: any, recipient: string, amount: number) {
 ### Client
 
 ```tsx
-async function checkout(orderId: string, solana: any) {
-  // 1. Create payment on backend
+type PaymentStatus = "paid" | "pending" | "rejected";
+
+async function checkout(orderId: string, solana: any): Promise<PaymentStatus> {
+  // 1. Create payment on backend (it computes the amount and builds the transaction)
+  const payer = await solana.getPublicKey();
   const { paymentId, transaction } = await fetch("/api/payments/create", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ orderId }),
+    body: JSON.stringify({ orderId, payer }),
   }).then(r => r.json());
 
   // 2. Decode, sign with Phantom, submit to Sender
@@ -252,14 +255,18 @@ async function checkout(orderId: string, solana: any) {
   if (senderResult.error) throw new Error(senderResult.error.message);
   const txHash = senderResult.result;
 
-  // 3. Confirm with backend (backend verifies on-chain via Helius)
-  const { success } = await fetch("/api/payments/confirm", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentId, txHash }),
-  }).then(r => r.json());
-
-  return success;
+  // 3. Confirm with backend, which verifies on-chain via Helius Parsed Events.
+  //    It answers "pending" until the transaction has landed, so poll briefly.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const { status } = await fetch("/api/payments/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paymentId, txHash }),
+    }).then(r => r.json());
+    if (status !== "pending") return status;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  return "pending"; // still landing: show "confirming" and check again later, don't report failure
 }
 ```
 
@@ -267,50 +274,111 @@ async function checkout(orderId: string, solana: any) {
 
 ```ts
 // app/api/payments/create/route.ts
-const HELIUS_API_KEY = process.env.HELIUS_API_KEY!;
+const MERCHANT_WALLET = process.env.MERCHANT_WALLET!;
 
 export async function POST(req: Request) {
-  const { orderId } = await req.json();
+  const { orderId, payer } = await req.json();
 
-  // Get order, calculate amount
+  // Compute the amount on the server. Never trust an amount sent by the client.
   const order = await db.orders.findUnique({ where: { id: orderId } });
-  const solAmount = order.total / await getSolPrice();
+  const lamports = BigInt(Math.round((order.total / await getSolPrice()) * 1e9));
 
-  // Create payment record
+  // Record exactly what the confirm route must find on-chain
   const payment = await db.payments.create({
-    data: { orderId, solAmount, status: "pending" }
+    data: {
+      orderId,
+      payer,
+      recipient: MERCHANT_WALLET,
+      lamports: lamports.toString(),
+      status: "pending",
+    },
   });
 
-  // Build transaction using Helius RPC (API key server-side)
+  // Build a transaction that transfers `lamports` from `payer` to MERCHANT_WALLET,
+  // using Helius RPC (API key server-side)
   // ... build and serialize transaction ...
 
   return Response.json({ paymentId: payment.id, transaction: "..." });
 }
+```
 
+```ts
 // app/api/payments/confirm/route.ts
+const HELIUS_API_KEY = process.env.HELIUS_API_KEY!;
+
 export async function POST(req: Request) {
   const { paymentId, txHash } = await req.json();
 
-  // Verify transaction on-chain using Helius Enhanced Transactions API
-  // See references/helius-enhanced-transactions.md
-  const txRes = await fetch(`https://api.helius.xyz/v0/transactions?api-key=${HELIUS_API_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ transactions: [txHash] }),
-  });
-  const [parsed] = await txRes.json();
-
-  if (!parsed || parsed.transactionError) {
-    return Response.json({ success: false });
+  const payment = await db.payments.findUnique({ where: { id: paymentId } });
+  if (!payment) return Response.json({ status: "rejected" }, { status: 404 });
+  if (payment.status === "paid") {
+    return Response.json({ status: payment.txHash === txHash ? "paid" : "rejected" });
   }
 
-  // Verify amount and recipient match expected values
-  // Update payment status
-  // Fulfill order
+  // One transaction pays for one order. Also put a unique index on payments.txHash.
+  const reused = await db.payments.findFirst({ where: { txHash } });
+  if (reused) return Response.json({ status: "rejected" });
 
-  return Response.json({ success: true });
+  // Parse the transaction with Helius Parsed Events (mainnet).
+  // See references/helius-enhanced-transactions.md
+  const res = await fetch(
+    `https://mainnet.helius-rpc.com/v1/parsed-events/transactions?api-key=${HELIUS_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // "confirmed" is the default; use "finalized" for high-value orders
+      body: JSON.stringify({ transactions: [txHash], commitment: "confirmed" }),
+    },
+  );
+  if (!res.ok) return Response.json({ status: "pending" }); // Helius error: let the client retry
+  const [result] = await res.json();
+
+  // "transaction_not_found": not landed, or not at this commitment yet
+  if (result?.parserStatus !== "OK") return Response.json({ status: "pending" });
+
+  const tx = result.parsed;
+  if (tx.transactionStatus !== "OK") return Response.json({ status: "rejected" });
+
+  // The transaction must be newer than the payment request (60s of clock slack)
+  const createdAt = Math.floor(payment.createdAt.getTime() / 1000);
+  if (tx.blockTime === null || tx.blockTime < createdAt - 60) {
+    return Response.json({ status: "rejected" });
+  }
+
+  // Sum the lamports this payer sent to the merchant in this transaction
+  const received = tx.nativeTransfers
+    .filter((t) => t.fromUserAccount === payment.payer && t.toUserAccount === payment.recipient)
+    .reduce((sum, t) => sum + BigInt(t.amount), 0n);
+  if (received < BigInt(payment.lamports)) return Response.json({ status: "rejected" });
+
+  // Mark paid only if still pending, so two concurrent confirms can't both fulfill
+  const { count } = await db.payments.updateMany({
+    where: { id: paymentId, status: "pending" },
+    data: { status: "paid", txHash },
+  });
+  if (count === 1) await fulfillOrder(payment.orderId);
+
+  return Response.json({ status: "paid" });
 }
 ```
+
+The server can call `helius.parsedEvents.parseTransactions({ transactions: [txHash] })` from `helius-sdk` instead of `fetch`. The response is the same.
+
+For a USDC payment, store the expected amount in base units (USDC has 6 decimals) and check `tokenTransfers`, where `fromUserAccount` and `toUserAccount` are the wallet owners, not the token accounts:
+
+```ts
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+const received = tx.tokenTransfers
+  .filter((t) =>
+    t.mint === USDC_MINT &&
+    t.fromUserAccount === payment.payer &&
+    t.toUserAccount === payment.recipient)
+  .reduce((sum, t) => sum + BigInt(t.rawTokenAmount), 0n);
+if (received < BigInt(payment.usdcBaseUnits)) return Response.json({ status: "rejected" });
+```
+
+Parsed Events is mainnet only. On devnet, parse with the older `POST https://api-devnet.helius.xyz/v0/transactions`, whose response is a flat array (`transactionError`, top-level `nativeTransfers`, and a decimal `tokenAmount`).
 
 ## Price Display with Live Rates
 
@@ -344,8 +412,8 @@ function PriceDisplay({ usdAmount }: { usdAmount: number }) {
 
 ## Best Practices
 
-1. **Always verify on-chain** — don't trust client-side confirmation alone. Use Helius Enhanced Transactions API to verify payment details on the server.
-2. **Use unique payment IDs** — track each payment to prevent double-fulfillment.
+1. **Always verify on-chain** — don't trust client-side confirmation alone. Parse the signature with the Helius Parsed Events API on the server and check the transaction status, payer, recipient, and amount.
+2. **Use unique payment IDs and redeem each signature once** — track each payment, store the signature that paid it under a unique index, and mark it paid with a conditional update to prevent double-fulfillment.
 3. **Handle price volatility** — lock prices or use stablecoins (USDC) for predictable amounts.
 4. **Set expiration** — payment requests should expire (blockhash expiry is ~60 seconds; create fresh transactions for each attempt).
 5. **Wait for confirmations** — use `confirmed` commitment level before fulfilling orders.
@@ -354,7 +422,10 @@ function PriceDisplay({ usdAmount }: { usdAmount: number }) {
 ## Common Mistakes
 
 - **Using `signAndSendTransaction` when `signTransaction` + Sender is available** — for extension wallets, use `signTransaction` + Helius Sender for better landing rates. Note: embedded wallets (`"google"`, `"apple"`) only support `signAndSendTransaction`. See `references/transactions.md`.
-- **Not verifying on the server** — the client can lie about transaction success. Always verify on-chain using Helius Enhanced Transactions API.
+- **Not verifying on the server** — the client can lie about transaction success. Always verify on-chain using the Helius Parsed Events API.
+- **Checking only that the transaction succeeded** — any successful signature passes that check, including a 0.000001 SOL transfer or a payment already used for another order. Match the payer, recipient, and amount, and refuse a signature that is already recorded.
+- **Treating "not found" as failed** — right after Sender returns, Parsed Events can answer `parserStatus: "ERROR"` with `transaction_not_found` until the transaction lands. Answer "pending" and retry; don't fail the order.
+- **Using the old `/v0/transactions` endpoint on mainnet** — Enhanced Transactions costs 100 credits per call against 10 and returns a different, flat shape. Use it only on devnet.
 - **Exposing Helius API key in payment flow** — build payment transactions on the server, verify on the server. Only signing happens client-side.
 - **Not handling blockhash expiry** — if the user takes too long to sign, the transaction will fail. Build a fresh transaction on each attempt.
 - **Trusting client-reported amounts** — always compute the expected payment amount on the server and verify it matches the on-chain transaction.

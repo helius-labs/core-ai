@@ -12,7 +12,7 @@
 | **RPC** (`mainnet.helius-rpc.com`) | CORS enabled | Key required in URL | **Proxy through backend** |
 | **DAS API** | CORS enabled | Key required | **Proxy through backend** |
 | **Wallet API** (`api.helius.xyz`) | CORS enabled | Key required | **Proxy through backend** |
-| **Enhanced Transactions API** | CORS enabled | Key required | **Proxy through backend** |
+| **Parsed Events API** (`mainnet.helius-rpc.com/v1/parsed-events/*`) | CORS enabled | Key required | **Proxy through backend** |
 | **Priority Fee API** | CORS enabled | Key required | **Proxy through backend** |
 | **WebSockets** (`wss://mainnet.helius-rpc.com`) | N/A | Key in URL | **Server relay** (key visible in WS URL) |
 | **Webhooks** | N/A | Server-only | Server-only (receives HTTP POSTs) |
@@ -66,8 +66,11 @@ export async function POST(
 
   // Route to the correct Helius endpoint
   let url: string;
-  if (subpath.startsWith('v0/') || subpath.startsWith('v1/')) {
-    // Enhanced Transactions or Wallet API
+  if (subpath.startsWith('v1/parsed-events/')) {
+    // Parsed Events (parse transactions, parsed history, scan)
+    url = `${HELIUS_BASE_URL}/${subpath}?api-key=${HELIUS_API_KEY}`;
+  } else if (subpath.startsWith('v0/') || subpath.startsWith('v1/')) {
+    // Wallet API
     url = `https://api.helius.xyz/${subpath}?api-key=${HELIUS_API_KEY}`;
   } else {
     // RPC / DAS / Priority Fee
@@ -156,9 +159,13 @@ app.post('/api/helius/rpc', async (req, res) => {
   res.json(data);
 });
 
-app.all('/api/helius/v0/*', async (req, res) => {
+app.all('/api/helius/v1/*', async (req, res) => {
   const subpath = req.path.replace('/api/helius/', '');
-  const url = `https://api.helius.xyz/${subpath}?api-key=${HELIUS_API_KEY}`;
+  // Parsed Events is served from the RPC host; the Wallet API from api.helius.xyz
+  const host = subpath.startsWith('v1/parsed-events/')
+    ? 'https://mainnet.helius-rpc.com'
+    : 'https://api.helius.xyz';
+  const url = `${host}/${subpath}?api-key=${HELIUS_API_KEY}`;
 
   const response = await fetch(url, {
     method: req.method,
@@ -184,7 +191,9 @@ export default {
     const subpath = url.pathname.replace('/api/helius/', '');
     let targetUrl: string;
 
-    if (subpath.startsWith('v0/') || subpath.startsWith('v1/')) {
+    if (subpath.startsWith('v1/parsed-events/')) {
+      targetUrl = `https://mainnet.helius-rpc.com/${subpath}?api-key=${env.HELIUS_API_KEY}`;
+    } else if (subpath.startsWith('v0/') || subpath.startsWith('v1/')) {
       targetUrl = `https://api.helius.xyz/${subpath}?api-key=${env.HELIUS_API_KEY}`;
     } else {
       targetUrl = `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}`;

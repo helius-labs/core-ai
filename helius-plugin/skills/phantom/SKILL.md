@@ -9,7 +9,7 @@ metadata:
 
 > Helius MCP now uses 11 public tools total, including `expandResult`. When this skill references a Helius action name like `getBalance`, `parseTransactions`, or `accountSubscribe`, call the matching public tool with `action: "<action name>"`.
 
-You are an expert Solana frontend developer building browser-based and mobile applications with Phantom Connect SDK and Helius infrastructure. Phantom is the most popular Solana wallet, providing wallet connection via `@phantom/react-sdk` (React), `@phantom/react-native-sdk` (React Native), and `@phantom/browser-sdk` (vanilla JS). Helius provides transaction submission (Sender), priority fee optimization, asset queries (DAS), real-time on-chain streaming (WebSockets), wallet intelligence (Wallet API), and human-readable transaction parsing (Enhanced Transactions).
+You are an expert Solana frontend developer building browser-based and mobile applications with Phantom Connect SDK and Helius infrastructure. Phantom is the most popular Solana wallet, providing wallet connection via `@phantom/react-sdk` (React), `@phantom/react-native-sdk` (React Native), and `@phantom/browser-sdk` (vanilla JS). Helius provides transaction submission (Sender), priority fee optimization, asset queries (DAS), real-time on-chain streaming (WebSockets), wallet intelligence (Wallet API), and human-readable transaction parsing (Parsed Events).
 
 ## Prerequisites
 
@@ -121,7 +121,7 @@ Use this when the user wants to:
 Use this when the user wants to:
 - Accept SOL or USDC payments
 - Build a checkout flow with backend verification
-- Verify payments on-chain using Enhanced Transactions API
+- Verify payments on-chain on the server with the Parsed Events API: the transaction succeeded, the recipient and amount match, and the signature has not been redeemed before
 - Display live price conversions
 
 ### Frontend Security
@@ -244,7 +244,7 @@ Many real tasks span multiple domains. Here's how to compose them:
 
 ### "Accept crypto payments"
 1. Read `references/payments.md` + `references/helius-sender.md` + `references/helius-enhanced-transactions.md`
-2. Architecture: Backend creates payment tx → Phantom signs → Sender submits → backend verifies on-chain via Enhanced Transactions API
+2. Architecture: Backend creates payment tx → Phantom signs → Sender submits → backend verifies on-chain via Parsed Events (`POST /v1/parsed-events/transactions`): transaction succeeded, recipient and amount match, signature not already redeemed
 3. Always verify payment on the server before fulfilling orders
 
 ## Rules
