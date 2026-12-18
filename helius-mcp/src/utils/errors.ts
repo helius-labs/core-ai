@@ -116,7 +116,7 @@ function guidanceFor(status: string): string {
   return status === '401' && isReadOnlySurface() ? READ_ONLY_401_GUIDANCE : HTTP_GUIDANCE[status];
 }
 
-function extractHttpGuidance(msg: string): string | null {
+export function extractHttpGuidance(msg: string): string | null {
   for (const status of Object.keys(HTTP_GUIDANCE)) {
     if (msg.includes(`HTTP ${status}`) || msg.includes(`status: ${status}`) || msg.includes(`(${status})`)) {
       return guidanceFor(status);

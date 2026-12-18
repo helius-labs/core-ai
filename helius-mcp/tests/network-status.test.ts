@@ -75,7 +75,22 @@ describe('getNetworkStatus partial results', () => {
     expect(text).toContain('**TPS');
     expect(text).toContain('**Cluster Version:** 4.5.0');
     expect(text).not.toContain('**SOL Supply:**');
-    expect(text).toContain('**Unavailable:** SOL supply');
+    expect(text).toContain('**Unavailable:**\n- SOL supply: Request timed out after 30000ms (getSupply)');
+  });
+
+  it('keeps the HTTP guidance when some calls are rate limited', async () => {
+    const err = new Error('HTTP 429: Too Many Requests');
+    state.getSupply.mockRejectedValue(err);
+    state.getVersion.mockRejectedValue(err);
+    state.getRecentPerformanceSamples.mockRejectedValue(err);
+    const { text, isError } = await call();
+    expect(isError).toBeFalsy();
+    expect(text).toContain('**Epoch:**');
+    expect(text).toContain('- SOL supply: HTTP 429: Too Many Requests');
+    expect(text).toContain('- Cluster version: HTTP 429: Too Many Requests');
+    expect(text).toContain('- TPS: HTTP 429: Too Many Requests');
+    // One guidance paragraph, not one per failed call
+    expect(text.match(/Rate limited\./g)).toHaveLength(1);
   });
 
   it('returns an error when every call fails', async () => {

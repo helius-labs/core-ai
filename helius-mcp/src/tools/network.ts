@@ -3,7 +3,7 @@ import type { ActionRegistry } from '../router/action-registry.js';
 import { getHeliusClient, hasApiKey } from '../utils/helius.js';
 import { formatSolCompact } from '../utils/formatters.js';
 import { noApiKeyResponse } from './shared.js';
-import { mcpText, handleToolError } from '../utils/errors.js';
+import { mcpText, handleToolError, getErrorMessage, extractHttpGuidance } from '../utils/errors.js';
 import { contextFromExtra } from '../utils/request-context.js';
 
 export function registerNetworkTools(registry: ActionRegistry) {
@@ -108,10 +108,21 @@ export function registerNetworkTools(registry: ActionRegistry) {
           lines.push(`**Cluster Version:** ${version['solana-core']}`);
         }
 
-        const unavailable = ['Epoch info', 'SOL supply', 'Cluster version', 'TPS']
-          .filter((_, i) => settled[i].status === 'rejected');
+        // Name each failed section with its error, plus the HTTP guidance handleToolError
+        // would have given, so a 429 or plan gate still reads differently from a timeout
+        const sections = ['Epoch info', 'SOL supply', 'Cluster version', 'TPS'];
+        const unavailable: string[] = [];
+        const guidance = new Set<string>();
+        settled.forEach((r, i) => {
+          if (r.status !== 'rejected') return;
+          const msg = getErrorMessage(r.reason);
+          unavailable.push(`- ${sections[i]}: ${msg}`);
+          const hint = extractHttpGuidance(msg);
+          if (hint) guidance.add(hint);
+        });
         if (unavailable.length > 0) {
-          lines.push('', `**Unavailable:** ${unavailable.join(', ')} (request failed)`);
+          lines.push('', '**Unavailable:**', ...unavailable);
+          if (guidance.size > 0) lines.push('', ...guidance);
         }
 
         return mcpText(lines.join('\n'));
