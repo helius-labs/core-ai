@@ -3,7 +3,6 @@ import { CLI_USER_AGENT } from "../constants.js";
 import { walletSignup as sdkWalletSignup } from "helius-sdk/auth/walletSignup";
 import { listProjects as sdkListProjects } from "helius-sdk/auth/listProjects";
 import { getProject as sdkGetProject } from "helius-sdk/auth/getProject";
-import { createApiKey as sdkCreateApiKey } from "helius-sdk/auth/createApiKey";
 import {
   oauthTokenExchange as sdkOAuthTokenExchange,
   type OAuthTokenResponse,
@@ -70,14 +69,6 @@ export async function listProjects(jwt: string): Promise<ProjectListItem[]> {
 
 export async function getProject(jwt: string, id: string): Promise<ProjectDetails> {
   return sdkGetProject(jwt, id, CLI_USER_AGENT);
-}
-
-export async function createApiKey(
-  jwt: string,
-  projectId: string,
-  walletAddress: string,
-): Promise<ApiKey> {
-  return sdkCreateApiKey(jwt, projectId, walletAddress, CLI_USER_AGENT);
 }
 
 export async function signup(options: SignupOptions): Promise<SignupResult> {

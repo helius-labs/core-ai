@@ -35,7 +35,7 @@ Get your key from [dashboard.helius.dev](https://dashboard.helius.dev).
 
 ### New users — create an account
 
-The default flow returns a hosted-checkout link. Open it in a browser, pay USDC, then resume the CLI to finish signup. New projects start with no API key, so create your first one with `helius apikeys create`.
+The default flow returns a hosted-checkout link. Open it in a browser, pay USDC, then resume the CLI to finish signup. New projects start with no API key, so create a v2 API token with `helius apikeys create`.
 
 ```bash
 # 1. Generate a keypair (auto-runs on first signup if missing)
@@ -47,7 +47,7 @@ helius signup --email you@example.com --first-name Jane --last-name Doe
 # 3. Open the URL in a browser, pay USDC. Then back in the terminal:
 helius signup --resume
 
-# 4. Create your first API key
+# 4. Create your first v2 API token
 helius apikeys create
 
 # 5. Start querying
@@ -88,7 +88,7 @@ Both legacy keys and v2 token secrets work with the same settings. A public toke
 3. `~/.helius/config.json`
 4. A legacy key from the selected project when you have a signed-in session
 
-`helius apikeys create` follows the portal rollout for the signed-in user. V2 creation prints the secret once (in `data.apiTokenSecret` for `--json`). Keep that output private. The CLI saves it when no credential is configured. An existing credential stays selected. Listing, RPC templates, and `config show --reveal` never display a v2 secret. If you lose it, create a replacement and disable the lost token in the dashboard.
+`helius apikeys create` creates a v2 API token and prints the secret once (in `data.apiTokenSecret` for `--json`). Keep that output private. The CLI saves it when no credential is configured. An existing credential stays selected. Listing, RPC templates, and `config show --reveal` never display a v2 secret. If you lose it, create a replacement and disable the lost token in the dashboard.
 
 ```bash
 helius config show                # View current config
@@ -112,7 +112,7 @@ helius config clear               # Reset config
 | `helius projects` | List all projects |
 | `helius project [id]` | Get project details |
 | `helius apikeys [project-id]` | List legacy keys and masked API token metadata |
-| `helius apikeys create [project-id]` | Create a key or token according to the portal rollout |
+| `helius apikeys create [project-id]` | Create a v2 API token |
 | `helius usage [project-id]` | Show credits usage |
 | `helius status` | Show account status: plan, credits, billing cycle |
 | `helius plans` | List available Helius plans and pricing |

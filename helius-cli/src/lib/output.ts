@@ -340,7 +340,7 @@ export function classifyError(error: unknown): ErrorClassification {
 export const CLI_GUIDANCE: Record<string, string> = {
   INVALID_API_KEY: 'Run `helius config set-api-key <key>` with a valid key, or `helius usage` to check your current plan and credits.',
   RATE_LIMITED: 'Run `helius usage` to check remaining credits. Back off and retry, or upgrade your plan for higher limits.',
-  NO_API_KEY: 'Run `helius apikeys create` to create your first key, or `helius config set-api-key <key>`, or set HELIUS_API_KEY env var.',
+  NO_API_KEY: 'Run `helius apikeys create` to create a v2 API token, or `helius config set-api-key <key>`, or set HELIUS_API_KEY env var.',
   NOT_FOUND: 'The requested resource was not found. Verify the address or identifier is correct.',
   SERVER_ERROR: 'Helius backend error. Retry after a few seconds.',
   NETWORK_ERROR: 'Could not connect to Helius. Check your internet connection and retry.',
@@ -353,7 +353,7 @@ export const CLI_GUIDANCE: Record<string, string> = {
   NO_PROJECTS: 'Create a project in the dashboard at https://dashboard.helius.dev, or run `helius signup` if you do not have an account yet.',
   MULTIPLE_PROJECTS: 'Specify a project ID. Run `helius projects` to list them.',
   PROJECT_NOT_FOUND: 'Run `helius projects` to list available projects.',
-  NO_API_KEYS: 'Run `helius apikeys create` to create an API key.',
+  NO_API_KEYS: 'Run `helius apikeys create` to create a v2 API token.',
   INVALID_INPUT: 'Check command usage with --help.',
   AUTH_FAILED: 'Your credentials are invalid or expired. Run `helius login` to re-authenticate.',
   PROJECT_EXISTS: 'A project with this name already exists. Run `helius projects` to list them or pick a different name.',

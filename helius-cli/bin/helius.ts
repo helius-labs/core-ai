@@ -164,7 +164,7 @@ Examples:
   $ helius signup --resume
       Polls the stored intent and finishes signup when the backend reports
       the subscription is active. Does NOT load the keypair. New projects
-      start with no API key: create one with \`helius apikeys create\`.
+      start without credentials. Create a v2 API token with \`helius apikeys create\`.
 
   $ helius signup --restart --plan developer --period yearly ...
       Discards the stored pending intent and starts a fresh signup.`)
@@ -304,7 +304,7 @@ const apikeysCmd = program
 
 apikeysCmd
   .command("create [project-id]")
-  .description("Create a key or token per portal settings. V2 secrets are shown once")
+  .description("Create a v2 API token. The secret is shown once")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:

@@ -16,7 +16,7 @@ I need a Helius API key to query the Solana blockchain.
 1. Call \`generateKeypair\` to create a signup wallet
 2. Call \`signup\` with the user's email, first name, and last name. It returns a payment link to pay with any wallet (or use \`mode: "autopay"\` after funding the keypair with ~0.001 SOL + the plan amount in USDC, $10 for the Agent plan)
 3. After paying via the link, call \`signup\` with \`mode: "resume"\` to finish signup
-4. New projects start with no API key. If signup returns a project without one, or an account session already exists, ask the user, then call \`createApiKey\`, which configures the key automatically
+4. New projects start with no API key. If signup returns a project without one, or an account session already exists, ask the user, then call \`createApiKey\`, which creates and configures a v2 API token locally
 
 **Option 2 — Use an existing credential**
 Set HELIUS_API_KEY locally to a legacy key or saved token secret and restart the server. Do not paste a secret into chat.`;

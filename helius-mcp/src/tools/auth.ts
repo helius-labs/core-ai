@@ -5,7 +5,6 @@ import { loadKeypair } from 'helius-sdk/auth/loadKeypair';
 import { getAddress } from 'helius-sdk/auth/getAddress';
 import { listProjects } from 'helius-sdk/auth/listProjects';
 import { getProject } from 'helius-sdk/auth/getProject';
-import { createApiKey as sdkCreateApiKey } from 'helius-sdk/auth/createApiKey';
 import type { ApiKey, ProjectListItem } from 'helius-sdk/auth/types';
 import { getCheckoutPreview } from 'helius-sdk/auth/checkout';
 import { signup } from 'helius-sdk/auth/signup';
@@ -575,12 +574,12 @@ export function registerAuthTools(registry: ActionRegistry) {
 
   registry.registerAction(
     'createApiKey',
-    'Create a key or token according to the portal rollout and configure it locally. Requires a session and explicit consent. Each call creates a new credential and replaces the local selection. Only masked metadata is returned.',
+    'Create a v2 API token and configure it locally. Requires a session and explicit consent. Each call creates a new credential and replaces the local selection. Only masked metadata is returned.',
     {
       projectId: z
         .string()
         .optional()
-        .describe('Project to create the key on. Defaults to the saved project or the first project.'),
+        .describe('Project to create the token on. Defaults to the saved project or the first project.'),
     },
     async ({ projectId }, extra) => {
       // Refuse before creating a key that setApiKey() would then fail to save.
@@ -620,44 +619,20 @@ export function registerAuthTools(registry: ActionRegistry) {
           });
         }
 
-        const tokens = projectTokens(jwt, project.id);
-        if (await tokens.creationVersion() === 2) {
-          const token = await tokens.create();
-          try {
-            setSharedApiKey(token.secret, project.id);
-          } catch {
-            return mcpError(`Token ${token.id} was created but could not be saved. Revoke it in the dashboard before trying again.`);
-          }
-          setApiKey(token.secret, project.id);
-          return mcpText(
-            `**API token created**\n\nProject: ${project.id}\nToken: ${token.id} (${maskKeyId(token.secret)})\n` +
-            'Configured locally. The secret cannot be retrieved from the dashboard.' +
-            (process.env.HELIUS_API_KEY ? ' HELIUS_API_KEY will take precedence after restart.' : ''),
-          );
+        const token = await projectTokens(jwt, project.id).create();
+        try {
+          setSharedApiKey(token.secret, project.id);
+        } catch {
+          return mcpError(`Token ${token.id} was created but could not be saved. Revoke it in the dashboard before trying again.`);
         }
-
-        // Keys are bound to the project owner's wallet.
-        const walletAddress = project.users?.find((u) => u.role === 'Owner')?.id;
-        if (!walletAddress) {
-          return mcpError('Could not determine the project owner\'s wallet.', {
-            type: 'API',
-            code: 'OPERATION_FAILED',
-            retryable: false,
-            recovery: 'Create a key in the dashboard at https://dashboard.helius.dev, then call `setHeliusApiKey`.',
-          });
-        }
-
-        const key = await sdkCreateApiKey(jwt, project.id, walletAddress, MCP_USER_AGENT);
-        setSharedApiKey(key.keyId, project.id);
-        setApiKey(key.keyId, project.id);
+        setApiKey(token.secret, project.id);
         return mcpText(
-          `**API key created**\n\n` +
-            `- **Project ID:** \`${project.id}\`\n` +
-            renderConfiguredKey(key.keyId, { withRpc: true }) + '\n' +
-            `API key configured for this session. All Helius tools are ready to use. ${fullKeyLocation()}`,
+          `**API token created**\n\nProject: ${project.id}\nToken: ${token.id} (${maskKeyId(token.secret)})\n` +
+          'Configured locally. The secret cannot be retrieved from the dashboard.' +
+          (process.env.HELIUS_API_KEY ? ' HELIUS_API_KEY will take precedence after restart.' : ''),
         );
       } catch (err) {
-        return handleToolError(err, 'Error creating API key');
+        return handleToolError(err, 'Error creating API token');
       }
     },
   );

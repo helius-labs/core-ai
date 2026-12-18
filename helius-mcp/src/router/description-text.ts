@@ -14,7 +14,7 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
   generateKeypair: 'Create the local Solana keypair that pays for signup, or load the existing one, and return its address.',
   signup: 'Create a Helius account paid in USDC (Agent plan by default). Run generateKeypair first. A new account needs email, firstName, and lastName. mode "resume" finishes a signup the user paid for in the browser.',
   getAccountStatus: 'Project plan, credits, rate limits, billing cycle, masked keys and token metadata. Needs an account session, not only an API key.',
-  createApiKey: 'With user approval, create a key or token per the portal rollout and replace the local selection. Returns masked metadata only.',
+  createApiKey: 'With user approval, create a v2 API token and replace the local selection. Returns masked metadata only.',
   getAccountPlan: 'Current plan, credit balance, and which actions need a higher plan. Costs 0 credits.',
   getHeliusPlanInfo: 'Plan pricing, monthly credits, rate limits, and features, for one plan or all of them.',
   compareHeliusPlans: 'Side-by-side comparison of all plans on rates, features, or pricing.',

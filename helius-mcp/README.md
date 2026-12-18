@@ -46,7 +46,7 @@ The MCP includes a `signup` tool with three modes:
 1. Call the `generateKeypair` tool — it creates a Solana wallet and returns the address
 2. Call `signup` with `mode: "link"` — returns a `paymentUrl` (e.g. `https://dashboard.helius.dev/pay/<id>`) you open in any browser to pay with any wallet
 3. After paying in the browser, call `signup` with `mode: "resume"` — finishes signup
-4. Use `getAccountStatus` to inspect masked credentials. With user approval, `createApiKey` creates a key or v2 token according to the portal rollout, selects it locally and returns masked metadata.
+4. Use `getAccountStatus` to inspect masked credentials. With user approval, `createApiKey` creates a v2 API token, selects it locally and returns masked metadata.
 
 MCP never returns a v2 secret in chat. To see a new secret once, use `helius apikeys create` from your terminal instead. To use a saved secret, set `HELIUS_API_KEY` locally and restart MCP. An environment override takes precedence over the shared config on restart.
 5. Or skip the browser: call `signup` with `mode: "autopay"` to pay USDC from the local keypair (wallet must hold ~0.001 SOL + the plan amount in USDC)
@@ -60,7 +60,7 @@ npx helius-cli@latest keygen                  # Generate keypair
 npx helius-cli@latest signup --plan agent     # Print hosted payment link
 # (pay in browser, then:)
 npx helius-cli@latest signup --resume         # Finalize account
-npx helius-cli@latest apikeys create          # Create your first API key
+npx helius-cli@latest apikeys create          # Create your first v2 API token
 # Or autopay USDC from the local keypair:
 npx helius-cli@latest signup --plan agent --pay
 ```

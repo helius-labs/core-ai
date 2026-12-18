@@ -41,17 +41,6 @@ export function projectTokens(jwt: string, projectId: string) {
       }
     },
 
-    async creationVersion() {
-      const result = await authRequest<{ apiTokenVersion: number }>(
-        `${path}/creation-version`, { headers }, CLI_USER_AGENT,
-      ).catch(() => null);
-      const version = result?.apiTokenVersion;
-      if (version !== 1 && version !== 2) {
-        throw new Error("Could not determine the portal creation version. No credential created.");
-      }
-      return version;
-    },
-
     async create() {
       const token = await authRequest<Token & { apiTokenSecret: string }>(path, {
         method: "POST",

@@ -44,21 +44,20 @@ async function run(list = false): Promise<any> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  request.mockReset().mockResolvedValue({ apiTokenVersion: 1 });
+  request.mockReset().mockResolvedValue(token);
   vi.stubEnv("HELIUS_API_KEY", "");
   mockGetProjectId.mockReturnValue(undefined);
   mockListProjects.mockResolvedValue([{ id: "proj-1", users: [{ id: "OwnerWallet", role: "Owner" }] }]);
-  mockCreateApiKey.mockResolvedValue({ keyId: "new-key", keyName: "default" });
 });
 
 describe("helius apikeys create", () => {
-  it("saves the first key so other commands can use it after a keyless signup", async () => {
+  it("saves the first token so other commands can use it after a keyless signup", async () => {
     mockGetApiKey.mockReturnValue(undefined);
     const json = await run();
 
-    expect(mockCreateApiKey).toHaveBeenCalledWith("jwt-1", "proj-1", "OwnerWallet");
-    expect(mockSetApiKey).toHaveBeenCalledWith("new-key", "proj-1");
-    expect(json.data).toMatchObject({ keyId: "new-key", configured: true });
+    expect(request.mock.calls[0][0]).toBe("/projects/proj-1/api-tokens");
+    expect(mockSetApiKey).toHaveBeenCalledWith(secret, "proj-1");
+    expect(json.data).toMatchObject({ apiTokenID: token.apiTokenID, configured: true });
   });
 
   it("leaves an already-configured key in place", async () => {
@@ -67,19 +66,20 @@ describe("helius apikeys create", () => {
 
     expect(mockSetApiKey).not.toHaveBeenCalled();
     expect(mockSetSharedApiKey).not.toHaveBeenCalled();
-    expect(json.data).toMatchObject({ keyId: "new-key", configured: false });
+    expect(json.data).toMatchObject({ apiTokenID: token.apiTokenID, configured: false });
   });
 
   it("defaults to the project signup saved, not the first one", async () => {
     mockGetApiKey.mockReturnValue(undefined);
     mockGetProjectId.mockReturnValue("proj-2");
+    request.mockResolvedValueOnce({ ...token, projectId: "proj-2" });
     mockListProjects.mockResolvedValue([
       { id: "proj-1", users: [{ id: "OwnerWallet", role: "Owner" }] },
       { id: "proj-2", users: [{ id: "OwnerWallet2", role: "Owner" }] },
     ]);
     const json = await run();
 
-    expect(mockCreateApiKey).toHaveBeenCalledWith("jwt-1", "proj-2", "OwnerWallet2");
+    expect(request.mock.calls[0][0]).toBe("/projects/proj-2/api-tokens");
     expect(json.data.projectId).toBe("proj-2");
   });
 
@@ -88,7 +88,7 @@ describe("helius apikeys create", () => {
     mockGetProjectId.mockReturnValue("proj-deleted");
     await run();
 
-    expect(mockCreateApiKey).toHaveBeenCalledWith("jwt-1", "proj-1", "OwnerWallet");
+    expect(request.mock.calls[0][0]).toBe("/projects/proj-1/api-tokens");
   });
 });
 
@@ -98,14 +98,13 @@ const token = {
   projectId: "proj-1", status: "active", apiTokenSecretLastFour: "xxxx",
 };
 
-it("uses the portal decision without an owner wallet and prints a v2 secret once", async () => {
+it("creates v2 directly without an owner wallet and prints the secret once", async () => {
   mockGetApiKey.mockReturnValue(undefined);
   mockListProjects.mockResolvedValue([{ id: "proj-1" }]);
-  request.mockResolvedValueOnce({ apiTokenVersion: 2 }).mockResolvedValueOnce(token);
   const json = await run();
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
-    "/projects/proj-1/api-tokens/creation-version", "/projects/proj-1/api-tokens",
-  ]);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith("/projects/proj-1/api-tokens",
+    expect.objectContaining({ method: "POST" }), expect.any(String));
   expect(mockCreateApiKey).not.toHaveBeenCalled();
   expect(mockSetApiKey).toHaveBeenCalledWith(secret, "proj-1");
   expect(json.data).toMatchObject({ apiTokenSecret: secret, configured: true });
@@ -165,9 +164,8 @@ it("distinguishes unavailable token metadata from an empty project", async () =>
 it("shows the secret once even when the config cannot be written", async () => {
   mockGetApiKey.mockReturnValue(undefined);
   mockSetApiKey.mockImplementationOnce(() => { throw new Error("disk full"); });
-  request.mockResolvedValueOnce({ apiTokenVersion: 2 }).mockResolvedValueOnce(token);
   const json = await run();
   expect(json.data).toMatchObject({ configured: false, apiTokenSecret: secret });
   expect(json.data.warning).toContain("save failed");
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(1);
 });

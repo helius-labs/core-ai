@@ -1,6 +1,6 @@
 import { projectTokens, type TokenSummary } from "../lib/api-tokens.js";
 import chalk from "chalk";
-import { getProject, listProjects, createApiKey } from "../lib/api.js";
+import { getProject, listProjects } from "../lib/api.js";
 import { getJwt, load, getProjectId, setApiKey, SHARED_CONFIG_PATH } from "../lib/config.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
@@ -143,66 +143,33 @@ export async function createApiKeyCommand(projectId?: string, options: CreateApi
     }
 
     const shouldSave = !load().apiKey && !process.env.HELIUS_API_KEY;
-    const tokens = projectTokens(jwt, id);
-    if (await tokens.creationVersion() === 2) {
-      const token = await tokens.create();
-      spinner?.stop();
-      let configured = false;
-      let warning: string | undefined;
-      if (shouldSave) {
-        try {
-          setApiKey(token.secret, id);
-          configured = true;
-        } catch {
-          warning = "Token created but local save failed. Store the secret now.";
-        }
-      } else {
-        warning = "Existing credential kept. Store this new secret now.";
+    if (spinner) spinner.text = "Creating API token...";
+    const token = await projectTokens(jwt, id).create();
+    spinner?.stop();
+    let configured = false;
+    let warning: string | undefined;
+    if (shouldSave) {
+      try {
+        setApiKey(token.secret, id);
+        configured = true;
+      } catch {
+        warning = "Token created but local save failed. Store the secret now.";
       }
-      if (options.json) {
-        outputJson({ projectId: id, apiTokenID: token.id, apiTokenVersion: 2,
-          apiTokenSecret: token.secret, configured, warning });
-      } else {
-        console.log(`Token ID: ${token.id}\nSecret (shown once): ${token.secret}`);
-        console.log(warning ?? `Saved to ${SHARED_CONFIG_PATH}`);
-      }
-      return;
+    } else {
+      warning = "Existing credential kept. Store this new secret now.";
     }
-
-    // Get wallet address from the project users (the owner)
-    const owner = project.users?.find(u => u.role === "Owner");
-    const walletAddress = owner?.id;
-
-    if (!walletAddress) {
-      exitWithError("API_ERROR", "Could not determine wallet address from project", undefined, !!options.json);
-    }
-
-    if (spinner) spinner.text = "Creating API key...";
-    const apiKey = await createApiKey(jwt, id, walletAddress);
-    spinner?.succeed("API key created");
-
-    // Signup no longer creates a key, so save the first one.
-    const configured = shouldSave;
-    if (configured) setApiKey(apiKey.keyId, id);
-
     if (options.json) {
       outputJson({
         projectId: id,
-        keyId: apiKey.keyId,
-        keyName: apiKey.keyName,
+        apiTokenID: token.id,
+        apiTokenVersion: 2,
+        apiTokenSecret: token.secret,
         configured,
+        warning,
       });
-      return;
-    }
-
-    console.log(`\nKey ID: ${chalk.cyan(apiKey.keyId)}`);
-    if (apiKey.keyName) {
-      console.log(`Name:   ${apiKey.keyName}`);
-    }
-    if (configured) {
-      console.log(chalk.green(`Saved to ${SHARED_CONFIG_PATH}`));
     } else {
-      console.log(chalk.gray("Existing key in config kept. Run `helius config set-api-key <key>` to switch."));
+      console.log(`Token ID: ${token.id}\nSecret (shown once): ${token.secret}`);
+      console.log(warning ?? `Saved to ${SHARED_CONFIG_PATH}`);
     }
   } catch (error) {
     handleCommandError(error, options, spinner);
