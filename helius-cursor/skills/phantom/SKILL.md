@@ -120,7 +120,7 @@ Use this when the user wants to:
 Use this when the user wants to:
 - Accept SOL or USDC payments
 - Build a checkout flow with backend verification
-- Verify payments on-chain on the server with the Parsed Events API: the transaction succeeded, the recipient and amount match, and the signature has not been redeemed before
+- Verify payments on-chain on the server with the Parsed Events API: the transaction succeeded and contains a transfer from the payer to the recipient, for the amount, carrying the payment's unique reference account. Fulfill as a separate, retried step
 - Display live price conversions
 
 ### Frontend Security
@@ -243,7 +243,7 @@ Many real tasks span multiple domains. Here's how to compose them:
 
 ### "Accept crypto payments"
 1. Read `references/payments.md` + `references/helius-sender.md` + `references/helius-enhanced-transactions.md`
-2. Architecture: Backend creates payment tx → Phantom signs → Sender submits → backend verifies on-chain via Parsed Events (`POST /v1/parsed-events/transactions`): transaction succeeded, recipient and amount match, signature not already redeemed
+2. Architecture: Backend creates payment tx → Phantom signs → Sender submits → backend verifies on-chain via Parsed Events (`POST /v1/parsed-events/transactions`): transaction succeeded, the transfer carries the payment's unique reference and the right recipient and amount; then fulfill as a separate, retried step
 3. Always verify payment on the server before fulfilling orders
 
 ## Rules

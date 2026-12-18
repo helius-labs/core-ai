@@ -145,7 +145,7 @@ Trimmed, for a 0.1 SOL transfer:
 
 ### Verify a Payment
 
-To confirm a payment on the server, parse the signature and check the transfer itself, not just success:
+A transfer that merely matches the recipient and amount does not prove which order it paid for: an earlier transfer from the same wallet matches too. Give each payment a unique **reference**, a fresh random address the server appends to the transfer instruction as an extra read-only account (the Solana Pay pattern). The transfer programs ignore it, and Parsed Events keeps it in the instruction's `rawAccounts`. Then parse the signature on the server and look for that transfer:
 
 ```typescript
 const [result] = await helius.parsedEvents.parseTransactions({
@@ -159,18 +159,27 @@ if (result.parserStatus !== 'OK') {
 }
 if (result.parsed.transactionStatus !== 'OK') return { status: 'failed' };
 
-// SOL: sum lamports sent to the recipient
-const lamportsReceived = result.parsed.nativeTransfers
-  .filter((t) => t.toUserAccount === RECIPIENT)
-  .reduce((sum, t) => sum + BigInt(t.amount), 0n);
+// SOL: a System Program transfer, payer to recipient, carrying this payment's reference
+const paidSol = result.parsed.instructions.some((ix) =>
+  ix.programId === '11111111111111111111111111111111' &&
+  ix.instructionName === 'transfer' &&
+  ix.rawAccounts[0] === payment.payer &&
+  ix.rawAccounts[1] === payment.recipient &&
+  ix.rawAccounts.slice(2).includes(payment.reference) &&
+  BigInt(String(ix.decoded?.args.lamports ?? 0)) >= payment.lamports);
 
-// SPL token: match the mint and the owner, and compare raw amounts
-const usdcReceived = result.parsed.tokenTransfers
-  .filter((t) => t.mint === USDC_MINT && t.toUserAccount === RECIPIENT)
-  .reduce((sum, t) => sum + BigInt(t.rawTokenAmount), 0n);
+// SPL token: transfer_checked accounts are source, mint, destination, owner, then the reference
+const paidUsdc = result.parsed.instructions.some((ix) =>
+  ix.programId === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' &&
+  ix.instructionName === 'transfer_checked' &&
+  ix.rawAccounts[1] === USDC_MINT &&
+  ix.rawAccounts[2] === payment.recipientTokenAccount &&
+  ix.rawAccounts[3] === payment.payer &&
+  ix.rawAccounts.slice(4).includes(payment.reference) &&
+  BigInt(String(ix.decoded?.args.amount ?? 0)) >= payment.baseUnits);
 ```
 
-Compare against the amount your server expected, and record the signature so it cannot be redeemed twice.
+Mark the payment paid with a conditional update (only while it is still pending), and fulfill the order as a separate, idempotent, retried step, so a fulfillment failure after the payment is recorded is never lost.
 
 ## Parsed Transaction History
 
