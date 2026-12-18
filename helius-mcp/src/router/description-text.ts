@@ -13,8 +13,8 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
   setHeliusApiKey: 'Use an existing API key for this session and save it to the local config. Not needed when HELIUS_API_KEY is set.',
   generateKeypair: 'Create the local Solana keypair that pays for signup, or load the existing one, and return its address.',
   signup: 'Create a Helius account paid in USDC (Agent plan by default). Run generateKeypair first. A new account needs email, firstName, and lastName. mode "resume" finishes a signup the user paid for in the browser.',
-  getAccountStatus: 'Current plan, remaining credits, rate limits, and billing cycle. Needs an account session, not only an API key.',
-  createApiKey: 'Create an API key on the project and use it for this session. Each call creates another key.',
+  getAccountStatus: 'Project plan, credits, rate limits, billing cycle, masked keys and token metadata. Needs an account session, not only an API key.',
+  createApiKey: 'With user approval, create a key or token per the portal rollout and replace the local selection. Returns masked metadata only.',
   getAccountPlan: 'Current plan, credit balance, and which actions need a higher plan. Costs 0 credits.',
   getHeliusPlanInfo: 'Plan pricing, monthly credits, rate limits, and features, for one plan or all of them.',
   compareHeliusPlans: 'Side-by-side comparison of all plans on rates, features, or pricing.',
@@ -150,6 +150,7 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
  */
 export const FIELD_DESCRIPTIONS: Partial<Record<RoutedPublicToolName, Record<string, string>>> = {
   heliusAccount: {
+    projectId: 'Project ID. Defaults to the selected project, then the first project.',
     mode: '"link" (default) returns a checkout URL; "autopay" pays USDC from the local keypair at once; "resume" (signup) finishes a browser payment.',
     plan: 'Plan: "agent", "developer", "business", or "professional". getHeliusPlanInfo also takes "all", its default. Upgrades take a subscription plan, not "agent".',
     period: 'Billing period: "monthly" (default) or "yearly". Ignored for the Agent plan.',

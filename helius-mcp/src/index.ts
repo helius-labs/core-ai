@@ -3,8 +3,8 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createServer } from './server.js';
 import { READ_ONLY_FLAG, resolveSurface } from './router/surface.js';
-import { setApiKey, setSessionSecretKey, setSessionWalletAddress } from './utils/helius.js';
-import { getSharedApiKey, loadKeypairFromDisk } from './utils/config.js';
+import { setSessionSecretKey, setSessionWalletAddress } from './utils/helius.js';
+import { loadKeypairFromDisk } from './utils/config.js';
 import { isSharedCredentialMode } from './utils/runtime.js';
 import { captureWalletAddress } from './utils/feedback.js';
 import { loadKeypair } from 'helius-sdk/auth/loadKeypair';
@@ -35,15 +35,6 @@ async function main() {
     // Deliberately no keypair: a server acting for many callers must not hold a
     // signing key, and the tools that would use one are off this surface.
   } else {
-    if (process.env.HELIUS_API_KEY) {
-      setApiKey(process.env.HELIUS_API_KEY);
-    } else {
-      const sharedKey = getSharedApiKey();
-      if (sharedKey) {
-        setApiKey(sharedKey);
-      }
-    }
-
     // Load persisted keypair from disk so MCP survives restarts
     const diskKey = loadKeypairFromDisk();
     if (diskKey) {

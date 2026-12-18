@@ -5,7 +5,7 @@ const NO_API_KEY_META: ErrorMeta = {
   type: 'AUTH',
   code: 'NO_API_KEY',
   retryable: false,
-  recovery: 'Call generateKeypair + signup (then createApiKey), or setHeliusApiKey',
+  recovery: 'Set HELIUS_API_KEY locally or check getAccountStatus before creating a credential',
 };
 
 const NO_API_KEY_MESSAGE = `**Helius API Key Required**
@@ -18,10 +18,8 @@ I need a Helius API key to query the Solana blockchain.
 3. After paying via the link, call \`signup\` with \`mode: "resume"\` to finish signup
 4. New projects start with no API key. If signup returns a project without one, or an account session already exists, ask the user, then call \`createApiKey\`, which configures the key automatically
 
-**Option 2 — Use an existing key:**
-1. Go to https://dashboard.helius.dev/api-keys
-2. Copy your API key
-3. Call \`setHeliusApiKey\` with your key`;
+**Option 2 — Use an existing credential**
+Set HELIUS_API_KEY locally to a legacy key or saved token secret and restart the server. Do not paste a secret into chat.`;
 
 const READ_ONLY_NO_API_KEY_META: ErrorMeta = {
   ...NO_API_KEY_META,

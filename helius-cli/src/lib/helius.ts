@@ -31,38 +31,22 @@ export interface ResolveOptions {
  * Resolve an API key from: CLI flag > env var > config file > auto-resolve from JWT
  */
 export async function resolveApiKey(opts: ResolveOptions = {}): Promise<string> {
-  // 1. CLI flag
-  if (opts.apiKey) return opts.apiKey;
+  const key = opts.apiKey || process.env.HELIUS_API_KEY || getConfigApiKey();
+  if (key?.startsWith("htid_")) throw new Error("Use your saved token secret, not the public token ID.");
+  if (key) return key;
 
-  // 2. Environment variable
-  if (process.env.HELIUS_API_KEY) return process.env.HELIUS_API_KEY;
-
-  // 3. Config file (~/.helius/config.json)
-  const configKey = getConfigApiKey();
-  if (configKey) return configKey;
-
-  // 4. Auto-resolve from JWT (fetch first project's first API key)
   const jwt = getJwt();
   if (jwt) {
-    try {
-      const projectId = getProjectId();
-      if (projectId) {
-        const project = await getProject(jwt, projectId);
-        if (project.apiKeys?.length) return project.apiKeys[0].keyId;
-      }
-      // Fallback: list projects and use first one
-      const projects = await listProjects(jwt);
-      if (projects.length > 0) {
-        const details = await getProject(jwt, projects[0].id);
-        if (details.apiKeys?.length) return details.apiKeys[0].keyId;
-      }
-    } catch {
-      // Fall through to error
+    const projectId = getProjectId() || (await listProjects(jwt))[0]?.id;
+    if (projectId) {
+      const project = await getProject(jwt, projectId);
+      const legacy = project.apiKeys?.[0]?.keyId;
+      if (legacy && !legacy.startsWith("htid_")) return legacy;
     }
   }
 
   throw new Error(
-    "No API key found. Create one with `helius apikeys create`, or set one with:\n" +
+    "No API key found. V2 secrets are shown only at creation. Use a saved secret or create one with `helius apikeys create`, or set one with:\n" +
     "  helius config set-api-key <key>\n" +
     "  --api-key <key> flag\n" +
     "  HELIUS_API_KEY environment variable"

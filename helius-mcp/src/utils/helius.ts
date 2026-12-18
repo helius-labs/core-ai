@@ -1,14 +1,16 @@
 import { createHelius, type HeliusClient } from 'helius-sdk';
 import { MCP_USER_AGENT } from '../http.js';
-import { getSharedApiKey } from './config.js';
+import { getSharedApiKey, loadConfig } from './config.js';
 import { wrapClientWithResilience, withResilience, READ_TIMEOUT_MS } from './resilience.js';
 import { registerSecret, API_KEY_PLACEHOLDER } from './redact.js';
 import { isReadOnlySurface, isSharedCredentialMode } from './runtime.js';
 import type { RequestContext } from './request-context.js';
 
+let sessionProjectId: string | undefined;
 let sessionApiKey: string | null = null;
 let sessionNetwork: 'mainnet-beta' | 'devnet' = 'mainnet-beta';
 let heliusClient: HeliusClient | null = null;
+let clientKey: string | undefined;
 
 // Session keypair storage for auth flow
 let sessionSecretKey: Uint8Array | null = null;
@@ -50,16 +52,23 @@ function assertConfigurableAtRuntime(what: string): void {
   }
 }
 
-export function setApiKey(apiKey: string): void {
+export function setApiKey(apiKey: string, projectId?: string): void {
   assertConfigurableAtRuntime('the Helius API key');
   sessionApiKey = apiKey;
+  sessionProjectId = projectId;
   heliusClient = null; // Reset client so it picks up new key
 }
 
 export function clearApiKey(): void {
   assertConfigurableAtRuntime('the Helius API key');
   sessionApiKey = null;
+  sessionProjectId = undefined;
   heliusClient = null;
+}
+
+function localApiKey(): string | undefined {
+  if (sessionProjectId && loadConfig().projectId !== sessionProjectId) clearApiKey();
+  return sessionApiKey || process.env.HELIUS_API_KEY || getSharedApiKey();
 }
 
 export function getApiKey(ctx?: RequestContext | null): string {
@@ -67,7 +76,7 @@ export function getApiKey(ctx?: RequestContext | null): string {
   // credential on an empty caller key would bill the operator for a request
   // that failed to authenticate.
   if (ctx) {
-    if (!ctx.apiKey) {
+    if (!ctx.apiKey || ctx.apiKey.startsWith('htid_')) {
       throw new Error('NO_API_KEY: the request carried a context with no Helius API key');
     }
     // Deliberately not registered as a secret: the scrubber exists to keep the
@@ -76,7 +85,8 @@ export function getApiKey(ctx?: RequestContext | null): string {
     return ctx.apiKey;
   }
 
-  const apiKey = sessionApiKey || process.env.HELIUS_API_KEY || getSharedApiKey();
+  const apiKey = localApiKey();
+  if (apiKey?.startsWith('htid_')) throw new Error('NO_API_KEY: Set HELIUS_API_KEY to the saved token secret, not the public ID.');
   if (!apiKey) {
     throw new Error(isReadOnlySurface()
       ? 'NO_API_KEY: Set the HELIUS_API_KEY environment variable for this MCP server and restart it'
@@ -89,9 +99,10 @@ export function getApiKey(ctx?: RequestContext | null): string {
 
 export function hasApiKey(ctx?: RequestContext | null): boolean {
   if (ctx) {
-    return !!ctx.apiKey;
+    return !!ctx.apiKey && !ctx.apiKey.startsWith('htid_');
   }
-  return !!(sessionApiKey || process.env.HELIUS_API_KEY || getSharedApiKey());
+  const key = localApiKey();
+  return !!key && !key.startsWith('htid_');
 }
 
 export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {
@@ -108,8 +119,8 @@ export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {
     );
   }
 
-  if (!heliusClient) {
-    const apiKey = getApiKey();
+  const apiKey = getApiKey();
+  if (!heliusClient || apiKey !== clientKey) {
     // Wrap so idempotent reads get a timeout + retry-with-backoff; writes,
     // sends, and streaming pass through untouched. See utils/resilience.ts.
     heliusClient = wrapClientWithResilience(createHelius({
@@ -117,6 +128,7 @@ export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {
       network: getNetwork() === 'devnet' ? 'devnet' : 'mainnet',
       userAgent: MCP_USER_AGENT,
     }));
+    clientKey = apiKey;
   }
   return heliusClient;
 }

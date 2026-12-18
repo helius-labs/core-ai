@@ -51,10 +51,15 @@ async function captureHandlers(): Promise<Record<string, Handler>> {
   return handlers;
 }
 
+const request = vi.hoisted(() => vi.fn());
+vi.mock('helius-sdk/auth/utils', () => ({ authRequest: request }));
+
 const PROJECT = { id: 'proj-1', users: [{ id: 'OwnerWallet', role: 'Owner', name: '', email: '' }] };
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  request.mockReset().mockImplementation(async (url: string) =>
+    url.endsWith('creation-version') ? { apiTokenVersion: 1 } : []);
   delete process.env.HELIUS_MCP_SHARED_CREDENTIAL;
   delete process.env.HELIUS_API_KEY;
   getJwtMock.mockReturnValue('jwt-1');
@@ -95,7 +100,7 @@ describe('signup resume with a keyless project', () => {
     const { signup } = await captureHandlers();
     const { content } = await signup({ mode: 'resume', plan: 'agent' });
 
-    expect(setSharedApiKeyMock).toHaveBeenCalledWith(key);
+    expect(setSharedApiKeyMock).toHaveBeenCalledWith(key, PROJECT.id);
     // Masked: the key is configured and saved, so it has no reason to enter chat.
     expect(content[0].text).toContain('1a2b…beef');
     expect(content[0].text).not.toContain(key);
@@ -125,7 +130,7 @@ describe('createApiKey', () => {
 
     expect(isError).toBeFalsy();
     expect(createApiKeyMock).toHaveBeenCalledWith('jwt-1', 'proj-1', 'OwnerWallet', expect.any(String));
-    expect(setSharedApiKeyMock).toHaveBeenCalledWith(key);
+    expect(setSharedApiKeyMock).toHaveBeenCalledWith(key, PROJECT.id);
     // Shown masked, with placeholder RPC URLs, even at creation.
     expect(content[0].text).toContain('9f8e…cafe');
     expect(content[0].text).toContain('https://mainnet.helius-rpc.com/?api-key=YOUR_HELIUS_API_KEY');
@@ -251,4 +256,81 @@ describe('a signed-in session with no key', () => {
     expect(content[0].text).toContain('createApiKey');
     expect(content[0].text).not.toContain('Path C');
   });
+});
+
+const secret = 'hts_' + 'x'.repeat(28);
+const token = {
+  apiTokenID: 'htid_blue-reef', apiTokenVersion: 2, apiTokenSecret: secret,
+  projectId: PROJECT.id, status: 'active', apiTokenSecretLastFour: 'xxxx',
+};
+
+it('configures v2 locally without exposing the one-time secret to MCP', async () => {
+  listProjectsMock.mockResolvedValue([{ id: PROJECT.id }]);
+  request.mockResolvedValueOnce({ apiTokenVersion: 2 }).mockResolvedValueOnce(token);
+  const { createApiKey } = await captureHandlers();
+  const result = await createApiKey({});
+  expect(result.isError).toBeFalsy();
+  expect(setSharedApiKeyMock).toHaveBeenCalledWith(secret, PROJECT.id);
+  expect(createApiKeyMock).not.toHaveBeenCalled();
+  expect(JSON.stringify(result)).toContain(token.apiTokenID);
+  expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+it.each([false, true])('reports v2 metadata with legacy keys present=%s', async (mixed) => {
+  getProjectMock.mockResolvedValue({ apiKeys: mixed ? [{ keyId: 'legacy-secret-key' }] : [] });
+  request.mockResolvedValueOnce([token]);
+  const { getAccountStatus } = await captureHandlers();
+  const result = JSON.stringify(await getAccountStatus({}));
+  expect(result).toContain(token.apiTokenID);
+  expect(result).not.toContain(secret);
+  expect(result).not.toContain('legacy-secret-key');
+  expect(result).not.toContain('has none');
+});
+
+it('does not mint a legacy key on lookup or creation failure', async () => {
+  const { createApiKey } = await captureHandlers();
+  for (const failPost of [false, true]) {
+    if (failPost) request.mockResolvedValueOnce({ apiTokenVersion: 2 });
+    request.mockRejectedValueOnce(new Error(secret));
+    const result = await createApiKey({});
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(createApiKeyMock).not.toHaveBeenCalled();
+    expect(setSharedApiKeyMock).not.toHaveBeenCalled();
+  }
+});
+
+it('keeps a saved token selected on resume for the same mixed project', async () => {
+  const config = await import('../src/utils/config.js');
+  const { getApiKey } = await import('../src/utils/helius.js');
+  vi.mocked(config.loadConfig).mockReturnValue({ apiKey: secret, apiKeyProjectId: PROJECT.id, projectId: PROJECT.id });
+  try {
+    listProjectsMock.mockResolvedValue([{ id: 'other' }, PROJECT]);
+    getProjectMock.mockResolvedValue({ apiKeys: [{ keyId: 'legacy' }] });
+    const { signup } = await captureHandlers();
+    const result = await signup({ mode: 'resume', plan: 'agent' });
+    expect(getApiKey()).toBe(secret);
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(setSharedApiKeyMock).not.toHaveBeenCalled();
+    expect(clearSharedApiKeyMock).not.toHaveBeenCalled();
+  } finally {
+    vi.mocked(config.loadConfig).mockReturnValue({});
+  }
+});
+
+it('reports a created but unsaved token by ID without retrying or leaking it', async () => {
+  request.mockResolvedValueOnce({ apiTokenVersion: 2 }).mockResolvedValueOnce(token);
+  setSharedApiKeyMock.mockImplementationOnce(() => { throw new Error(secret); });
+  const { createApiKey } = await captureHandlers();
+  const result = await createApiKey({});
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).toContain(token.apiTokenID);
+  expect(JSON.stringify(result)).not.toContain(secret);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(createApiKeyMock).not.toHaveBeenCalled();
+});
+
+it('redacts an echoed v2 secret on local MCP errors', async () => {
+  const { mcpError } = await import('../src/utils/errors.js');
+  expect(JSON.stringify(mcpError(`error at /?api-key=${secret}`))).not.toContain(secret);
 });

@@ -72,6 +72,7 @@ export interface PendingCredits extends PendingPaymentBase {
 interface Config {
   jwt?: string;
   apiKey?: string;
+  apiKeyProjectId?: string;
   network?: "mainnet" | "devnet";
   projectId?: string;
   owsWallet?: string;
@@ -102,6 +103,7 @@ function recoverConfig(raw: string): Config {
     { key: "jwt", regex: /"jwt"\s*:\s*"([^"]+)"/ },
     { key: "apiKey", regex: /"apiKey"\s*:\s*"([^"]+)"/ },
     { key: "network", regex: /"network"\s*:\s*"(mainnet|devnet)"/ },
+    { key: "apiKeyProjectId", regex: /"apiKeyProjectId"\s*:\s*"([^"]+)"/ },
     { key: "projectId", regex: /"projectId"\s*:\s*"([^"]+)"/ },
     { key: "owsWallet", regex: /"owsWallet"\s*:\s*"([^"]+)"/ },
   ];
@@ -201,18 +203,22 @@ export function clearJwt(): void {
 }
 
 export function getApiKey(): string | undefined {
-  return load().apiKey;
+  const { apiKey, apiKeyProjectId, projectId } = load();
+  return apiKeyProjectId && apiKeyProjectId !== projectId ? undefined : apiKey;
 }
 
-export function setApiKey(apiKey: string): void {
+export function setApiKey(apiKey: string, projectId?: string): void {
   const config = load();
   config.apiKey = apiKey;
+  config.apiKeyProjectId = projectId;
+  if (projectId) config.projectId = projectId;
   save(config);
 }
 
 export function clearApiKey(): void {
   const config = load();
   delete config.apiKey;
+  delete config.apiKeyProjectId;
   save(config);
 }
 

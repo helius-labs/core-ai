@@ -18,6 +18,7 @@ vi.mock("../lib/api.js", () => ({
   createApiKey: (...args: unknown[]) => mockCreateApiKey(...args),
 }));
 
+const mockConfig = vi.fn((): Record<string, string> => ({}));
 const mockSetJwt = vi.fn();
 const mockSetApiKey = vi.fn();
 const mockSetSharedApiKey = vi.fn();
@@ -29,6 +30,7 @@ const mockUpdatePendingSignup = vi.fn();
 const mockClearPendingSignup = vi.fn();
 
 vi.mock("../lib/config.js", () => ({
+  load: () => mockConfig(),
   setJwt: (...args: unknown[]) => mockSetJwt(...args),
   setApiKey: (...args: unknown[]) => mockSetApiKey(...args),
   setSharedApiKey: (...args: unknown[]) => mockSetSharedApiKey(...args),
@@ -273,7 +275,22 @@ describe("signup command — JSON output shapes", () => {
 
     expect(json?.data.status).toBe("ALREADY_SUBSCRIBED");
     expect(json?.data.apiKey).toBe("key-1");
-    expect(mockSetApiKey).toHaveBeenCalledWith("key-1");
+    expect(mockSetApiKey).toHaveBeenCalledWith("key-1", "proj-1");
+  });
+
+  it("keeps a selected token on repeat signup without returning a secret", async () => {
+    const secret = "hts_" + "a".repeat(28);
+    mockConfig.mockReturnValueOnce({ apiKey: secret, apiKeyProjectId: "proj-1" });
+    mockGetPendingSignup.mockReturnValue(undefined);
+    mockSignup.mockResolvedValue({
+      kind: "already_subscribed", projectId: "proj-1", jwt: "jwt-1", apiKey: "legacy",
+    });
+    const { json } = await captureStdout(() => signupCommand({ ...baseOpts }));
+    expect(json?.data.tokenConfigured).toBe(true);
+    expect(json?.data.apiKey).toBeNull();
+    expect(JSON.stringify(json)).not.toContain(secret);
+    expect(mockSetApiKey).not.toHaveBeenCalled();
+    expect(mockClearApiKey).not.toHaveBeenCalled();
   });
 
   it("ALREADY_SUBSCRIBED with no API key yet points at `helius apikeys create`", async () => {
@@ -776,6 +793,6 @@ describe("signup command — contact info required", () => {
     );
     expect(json?.data.status).toBe("ALREADY_SUBSCRIBED");
     expect(json?.data.apiKey).toBe("key-1");
-    expect(mockSetApiKey).toHaveBeenCalledWith("key-1");
+    expect(mockSetApiKey).toHaveBeenCalledWith("key-1", "proj-1");
   });
 });

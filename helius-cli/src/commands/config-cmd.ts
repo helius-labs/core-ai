@@ -10,7 +10,7 @@ interface ConfigShowOptions extends OutputOptions {
 export function configShowCommand(options: ConfigShowOptions = {}): void {
   const config = load();
   const displayKey = config.apiKey
-    ? (options.reveal ? config.apiKey : config.apiKey.slice(0, 8) + "...")
+    ? (options.reveal && !config.apiKey.startsWith("hts_") ? config.apiKey : config.apiKey.slice(0, 8) + "...")
     : null;
 
   if (options.json) {
@@ -28,13 +28,16 @@ export function configShowCommand(options: ConfigShowOptions = {}): void {
   console.log(`  ${chalk.gray("Network:")}     ${chalk.cyan(formatEnumLabel(config.network || "mainnet"))}`);
   console.log(`  ${chalk.gray("Project ID:")}  ${config.projectId ? chalk.cyan(config.projectId) : chalk.yellow("not set")}`);
   console.log(`  ${chalk.gray("Logged in:")}   ${config.jwt ? chalk.green("yes") : chalk.yellow("no")}`);
-  if (config.apiKey && !options.reveal) {
+  if (config.apiKey && !config.apiKey.startsWith("hts_") && !options.reveal) {
     console.log(chalk.gray("\n  Use --reveal to show the full API key."));
   }
   console.log();
 }
 
 export function configSetApiKeyCommand(key: string, options: OutputOptions = {}): void {
+  if (key.startsWith("htid_")) {
+    exitWithError("INVALID_INPUT", "Use the saved token secret, not the public token ID.", undefined, !!options.json);
+  }
   setApiKey(key);
   if (options.json) {
     outputJson({ success: true, apiKey: key.slice(0, 8) + "..." });

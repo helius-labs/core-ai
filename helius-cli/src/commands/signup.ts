@@ -10,9 +10,9 @@ import {
   type PaymentLink,
 } from "../lib/api.js";
 import {
+  load,
   setJwt,
   setApiKey,
-  setSharedApiKey,
   clearApiKey,
   setProjectId,
   getPendingSignup,
@@ -199,9 +199,10 @@ export async function signupCommand(options: SignupOptions): Promise<void> {
 
     switch (result.kind) {
       case "already_subscribed": {
-        saveApiKey(result.apiKey || null);
+        const configured = hasSavedToken(result.projectId);
+        if (!configured) saveApiKey(result.apiKey || null, result.projectId);
         setProjectId(result.projectId);
-        emitAlreadySubscribed(result, options);
+        emitAlreadySubscribed(result, options, configured);
         return;
       }
       case "upgrade_required": {
@@ -519,11 +520,11 @@ async function provisionAndEmit(
   }
   const projectId = projects[0].id;
   const details = await getProject(stored.jwt, projectId);
-  // New projects start with no API key.
-  const apiKey = details.apiKeys?.[0]?.keyId ?? null;
+  const configured = hasSavedToken(projectId);
+  const apiKey = configured ? null : details.apiKeys?.[0]?.keyId ?? null;
   spinner?.succeed("Signup complete");
 
-  saveApiKey(apiKey);
+  if (!configured) saveApiKey(apiKey, projectId);
   setProjectId(projectId);
   // `helius apikeys create` uses the top-level session.
   setJwt(stored.jwt);
@@ -555,7 +556,7 @@ async function provisionAndEmit(
       endpoints,
       paymentIntentId: stored.paymentIntentId,
       txSignature: resolvedTxSignature ?? null,
-      ...(!apiKey && { nextStep: CREATE_KEY_COMMAND }),
+      ...(configured ? { tokenConfigured: true } : !apiKey && { nextStep: CREATE_KEY_COMMAND }),
     });
     return;
   }
@@ -565,20 +566,24 @@ async function provisionAndEmit(
   if (apiKey && endpoints) {
     printKeyAndEndpoints(apiKey, endpoints);
   } else {
-    printNoKeyYet();
+    printNoKeyYet(configured);
   }
   if (resolvedTxSignature) {
     console.log(`\nTransaction: ${chalk.blue(`${TX_EXPLORER}/${resolvedTxSignature}`)}`);
   }
 }
 
+function hasSavedToken(projectId: string): boolean {
+  const config = load();
+  return config.apiKeyProjectId === projectId && !!config.apiKey?.startsWith("hts_");
+}
+
 const CREATE_KEY_COMMAND = "helius apikeys create";
 
 /** Clears a key left from another account, so `helius apikeys create` saves the new one. */
-function saveApiKey(apiKey: string | null): void {
+function saveApiKey(apiKey: string | null, projectId: string): void {
   if (apiKey) {
-    setApiKey(apiKey);
-    setSharedApiKey(apiKey);
+    setApiKey(apiKey, projectId);
   } else {
     clearApiKey();
   }
@@ -595,9 +600,10 @@ function printKeyAndEndpoints(
   console.log(`  Devnet:  ${chalk.blue(endpoints.devnet)}`);
 }
 
-function printNoKeyYet(): void {
-  console.log(`API Key: ${chalk.gray("none yet")}`);
-  console.log(`\nCreate your first API key with: ${chalk.cyan(CREATE_KEY_COMMAND)}`);
+function printNoKeyYet(configured: boolean): void {
+  console.log(configured
+    ? "Using your saved API token."
+    : `Use a saved token secret via HELIUS_API_KEY or create a credential with ${CREATE_KEY_COMMAND}.`);
 }
 
 function emitPaymentRequired(
@@ -644,8 +650,9 @@ function emitAlreadySubscribed(
     { kind: "already_subscribed" }
   >,
   options: SignupOptions,
+  configured: boolean,
 ): void {
-  const { apiKey } = result;
+  const apiKey = configured ? null : result.apiKey;
   if (options.json) {
     outputJson({
       status: "ALREADY_SUBSCRIBED",
@@ -653,16 +660,16 @@ function emitAlreadySubscribed(
       projectId: result.projectId,
       apiKey: apiKey || null,
       endpoints: apiKey ? result.endpoints : null,
-      ...(!apiKey && { nextStep: CREATE_KEY_COMMAND }),
+      ...(configured ? { tokenConfigured: true } : !apiKey && { nextStep: CREATE_KEY_COMMAND }),
     });
     return;
   }
   console.log("\n" + chalk.green("Wallet already has a project on this plan."));
   console.log(`\nProject ID: ${chalk.cyan(result.projectId)}`);
   if (apiKey) {
-    printKeyAndEndpoints(apiKey, result.endpoints);
+    printKeyAndEndpoints(apiKey, result.endpoints ?? buildEndpoints(apiKey));
   } else {
-    printNoKeyYet();
+    printNoKeyYet(configured);
   }
 }
 

@@ -1,6 +1,7 @@
+import { projectTokens, type TokenSummary } from "../lib/api-tokens.js";
 import chalk from "chalk";
 import { getProject, listProjects, createApiKey } from "../lib/api.js";
-import { getJwt, getApiKey, getProjectId, setApiKey, setSharedApiKey, SHARED_CONFIG_PATH } from "../lib/config.js";
+import { getJwt, load, getProjectId, setApiKey, SHARED_CONFIG_PATH } from "../lib/config.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
 async function resolveProjectId(jwt: string, projectId?: string, json?: boolean): Promise<string> {
@@ -51,11 +52,13 @@ export async function apikeysCommand(projectId?: string, options: ApikeysOptions
     spinner?.start("Fetching API keys...");
     const id = await resolveProjectId(jwt, projectId, !!options.json);
     const project = await getProject(jwt, id);
+    const apiTokens = await projectTokens(jwt, id).list(!!project.apiKeys?.length);
     spinner?.stop();
 
     if (options.json) {
       outputJson({
         projectId: id,
+        apiTokens,
         apiKeys: (project.apiKeys || []).map(k => ({
           keyId: k.keyId,
           keyName: k.keyName,
@@ -65,8 +68,9 @@ export async function apikeysCommand(projectId?: string, options: ApikeysOptions
       return;
     }
 
-    if (!project.apiKeys || project.apiKeys.length === 0) {
-      console.log(chalk.yellow("No API keys found for this project."));
+    printTokens(apiTokens);
+    if (!project.apiKeys?.length) {
+      if (apiTokens?.length === 0) console.log("No API keys or tokens. Run helius apikeys create to create one.");
       return;
     }
 
@@ -97,6 +101,18 @@ export async function apikeysCommand(projectId?: string, options: ApikeysOptions
   }
 }
 
+export function printTokens(tokens: TokenSummary[] | null): void {
+  if (!tokens) {
+    console.log(chalk.yellow("Token metadata unavailable."));
+  } else if (tokens.length) {
+    console.log(chalk.bold("API token metadata:"));
+    for (const t of tokens) {
+      console.log(`  ${t.id}  v${t.version}  ${t.masked}${t.expired ? " (expired)" : ""}`);
+    }
+    if (tokens.some(t => t.version === 2)) console.log("V2 secrets are shown only at creation. Use your saved secret.");
+  }
+}
+
 interface CreateApiKeyOptions extends OutputOptions {
 }
 
@@ -109,8 +125,7 @@ export async function createApiKeyCommand(projectId?: string, options: CreateApi
       exitWithError("NOT_LOGGED_IN", "Not logged in", undefined, !!options.json);
     }
 
-    // Get wallet address from the first project's users (the owner)
-    spinner?.start("Resolving project and wallet...");
+    spinner?.start("Resolving project...");
     const projects = await listProjects(jwt);
 
     if (projects.length === 0) {
@@ -127,6 +142,33 @@ export async function createApiKeyCommand(projectId?: string, options: CreateApi
       exitWithError("PROJECT_NOT_FOUND", `Project ${id} not found`, undefined, !!options.json);
     }
 
+    const shouldSave = !load().apiKey && !process.env.HELIUS_API_KEY;
+    const tokens = projectTokens(jwt, id);
+    if (await tokens.creationVersion() === 2) {
+      const token = await tokens.create();
+      spinner?.stop();
+      let configured = false;
+      let warning: string | undefined;
+      if (shouldSave) {
+        try {
+          setApiKey(token.secret, id);
+          configured = true;
+        } catch {
+          warning = "Token created but local save failed. Store the secret now.";
+        }
+      } else {
+        warning = "Existing credential kept. Store this new secret now.";
+      }
+      if (options.json) {
+        outputJson({ projectId: id, apiTokenID: token.id, apiTokenVersion: 2,
+          apiTokenSecret: token.secret, configured, warning });
+      } else {
+        console.log(`Token ID: ${token.id}\nSecret (shown once): ${token.secret}`);
+        console.log(warning ?? `Saved to ${SHARED_CONFIG_PATH}`);
+      }
+      return;
+    }
+
     // Get wallet address from the project users (the owner)
     const owner = project.users?.find(u => u.role === "Owner");
     const walletAddress = owner?.id;
@@ -140,11 +182,8 @@ export async function createApiKeyCommand(projectId?: string, options: CreateApi
     spinner?.succeed("API key created");
 
     // Signup no longer creates a key, so save the first one.
-    const configured = !getApiKey();
-    if (configured) {
-      setApiKey(apiKey.keyId);
-      setSharedApiKey(apiKey.keyId);
-    }
+    const configured = shouldSave;
+    if (configured) setApiKey(apiKey.keyId, id);
 
     if (options.json) {
       outputJson({

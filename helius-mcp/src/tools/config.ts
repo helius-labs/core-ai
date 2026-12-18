@@ -32,6 +32,10 @@ export function registerConfigTools(registry: ActionRegistry) {
         );
       }
 
+      if (apiKey.startsWith('htid_')) {
+        return mcpError('A public token ID cannot authenticate. Configure the saved secret locally via HELIUS_API_KEY.');
+      }
+
       const err = validateEnum(network, ['mainnet-beta', 'devnet'], 'API Key Error', 'network');
       if (err) return err;
 

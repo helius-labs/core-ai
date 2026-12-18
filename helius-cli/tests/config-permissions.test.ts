@@ -97,4 +97,13 @@ describePosix("config file permissions", () => {
     expect(load()).toEqual({});
     expect(fs.existsSync(CONFIG_FILE)).toBe(false);
   });
+
+  it("uses a project-bound credential only on the selected project", async () => {
+    const config = await import("../src/lib/config.js");
+    config.setApiKey("saved", "a");
+    config.setProjectId("b");
+    expect(config.getApiKey()).toBeUndefined();
+    config.setProjectId("a");
+    expect(config.getApiKey()).toBe("saved");
+  });
 });

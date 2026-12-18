@@ -1,7 +1,7 @@
 import chalk from "chalk";
 import { address as toAddress } from "@solana/kit";
 import { resolveApiKey, resolveNetwork, getClient, type ResolveOptions } from "../lib/helius.js";
-import { jsonReplacer, classifyError, exitWithError, getCategory, CLI_GUIDANCE, type OutputOptions } from "../lib/output.js";
+import { redactTokens, jsonReplacer, classifyError, exitWithError, getCategory, CLI_GUIDANCE, type OutputOptions } from "../lib/output.js";
 import { sendCommandEvent, getCurrentCommand } from "../lib/feedback.js";
 import { validateAddress, validateSignature } from "../lib/validation.js";
 
@@ -44,7 +44,7 @@ async function streamSubscription(
 function handleWsError(error: unknown, options: WsOptions): void {
   if (error instanceof Error && error.name === "AbortError") return;
   const { exitCode, errorCode, retryable } = classifyError(error);
-  const message = error instanceof Error ? error.message : String(error);
+  const message = redactTokens(error instanceof Error ? error.message : String(error));
   const guidance = CLI_GUIDANCE[errorCode];
 
   const cmdName = getCurrentCommand() || "unknown";

@@ -6,9 +6,7 @@ import { isSharedCredentialMode } from './runtime.js';
  * Tools are expected not to emit the API key in the first place; this exists to
  * catch the paths nobody audited — an upstream error message that echoes a
  * request URL, a doc snippet with a key in an example, a future tool that
- * formats an endpoint. It only runs in shared-credential mode; the stdio build
- * relies on tools never emitting the key, which `tests/no-key-in-output.test.ts`
- * checks.
+ * formats an endpoint. V2 secrets are scrubbed on every surface.
  */
 
 const REDACTED = '***REDACTED***';
@@ -47,6 +45,7 @@ export function clearRegisteredSecrets(): void {
 }
 
 export function redactSecrets(text: string): string {
+  text = text.replace(/hts_[a-zA-Z0-9]{28}/g, REDACTED);
   if (!isSharedCredentialMode()) {
     return text;
   }

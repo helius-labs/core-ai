@@ -8,6 +8,7 @@ import { loadKeypairFromFile } from "../lib/wallet.js";
 import { formatSol } from "../lib/formatters.js";
 import {
   outputJson,
+  redactTokens,
   exitWithError,
   getExitCode,
   handleCommandError,
@@ -383,7 +384,7 @@ export async function reclaimCommand(
           `Batch ${i + 1}/${batches.length} landed: ${chalk.cyan(signature)}`,
         );
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = redactTokens(err instanceof Error ? err.message : String(err));
         results.push({
           ok: false,
           batchIndex: i + 1,

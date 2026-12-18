@@ -92,7 +92,7 @@ program
   .name("helius")
   .description("Helius CLI — manage accounts, query Solana data, and interact with the Helius platform")
   .version(VERSION)
-  .option("--api-key <key>", "Helius API key")
+  .option("--api-key <key>", "Helius API key or saved API token secret")
   .option("--network <net>", "Network: mainnet or devnet", "mainnet")
   .option("--retry <n>", "Retry transient errors (429, 5xx, network) up to n times with exponential backoff", "0")
   .option("--debug", "Log HTTP request/response details to stderr for troubleshooting")
@@ -103,7 +103,7 @@ program
   })
   .hook('postAction', (_thisCommand, actionCommand) => {
     const cmd = actionCommand.name();
-    if (!actionCommand.opts().json && cmd !== 'feedback') {
+    if (!isJsonMode && cmd !== 'feedback') {
       printFeedbackPrompt(cmd);
     }
   });
@@ -295,16 +295,16 @@ program
 Examples:
   $ helius project
   $ helius project proj_abc123 --json`)
-  .action(projectCommand);
+  .action(function(this: Command, id?: string) { return projectCommand(id, opts(this)); });
 
 const apikeysCmd = program
   .command("apikeys [project-id]")
-  .description("List all API keys for project (or use 'apikeys create')")
+  .description("List legacy keys and API token metadata (or use 'apikeys create')")
   .option("--json", "Output in JSON format");
 
 apikeysCmd
   .command("create [project-id]")
-  .description("Create new API key for project")
+  .description("Create a key or token per portal settings. V2 secrets are shown once")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:
@@ -354,7 +354,7 @@ program
 Examples:
   $ helius rpc
   $ helius rpc proj_abc123 --json`)
-  .action(rpcCommand);
+  .action(function(this: Command, id?: string) { return rpcCommand(id, opts(this)); });
 
 // ── Config ──
 
@@ -365,7 +365,7 @@ const configCmd = program
 configCmd
   .command("show")
   .description("Show current configuration")
-  .option("--reveal", "Show full API key (not truncated)")
+  .option("--reveal", "Show full legacy key. V2 tokens stay masked")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:
@@ -375,7 +375,7 @@ Examples:
 
 configCmd
   .command("set-api-key <key>")
-  .description("Set Helius API key")
+  .description("Set a legacy key or saved API token secret")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:

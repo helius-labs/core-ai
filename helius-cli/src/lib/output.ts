@@ -18,10 +18,14 @@ export function setDebugEnabled(enabled: boolean): void {
   _debugEnabled = enabled;
 }
 
+export function redactTokens(text: string): string {
+  return text.replace(/hts_[a-zA-Z0-9]{28}/g, "[REDACTED]");
+}
+
 /** Log a debug message to stderr (never pollutes --json stdout). */
 export function debug(msg: string): void {
   if (_debugEnabled) {
-    console.error(chalk.gray(`[DEBUG] ${msg}`));
+    console.error(chalk.gray(`[DEBUG] ${redactTokens(msg)}`));
   }
 }
 
@@ -374,14 +378,14 @@ export function handleCommandError(
     retryable = RETRYABLE_CODES.has(exitCode);
   }
 
-  const message = error instanceof Error ? error.message : String(error);
+  const message = redactTokens(error instanceof Error ? error.message : String(error));
   const guidance = CLI_GUIDANCE[errorCode];
 
   const cmdName = getCurrentCommand() || 'unknown';
   sendCommandEvent(cmdName, { exitCode, success: false });
 
   if (options.json) {
-    const stack = _debugEnabled && error instanceof Error ? error.stack : undefined;
+    const stack = _debugEnabled && error instanceof Error && error.stack ? redactTokens(error.stack) : undefined;
     writeEnvelope(buildErrorEnvelope(errorCode, exitCode, message, retryable, undefined, stack));
   } else {
     const hint = retryable ? chalk.gray(" (transient — safe to retry)") : "";
@@ -499,7 +503,7 @@ export async function withRetry<T>(
 
       attempt++;
       const delay = Math.min(1000 * 2 ** (attempt - 1), 30_000);
-      const message = error instanceof Error ? error.message : String(error);
+      const message = redactTokens(error instanceof Error ? error.message : String(error));
       debug(`Retry ${attempt}/${maxRetries} in ${delay / 1000}s...`);
       spinner?.start(`${message} — retrying in ${delay / 1000}s (${attempt}/${maxRetries})...`);
       await new Promise((resolve) => setTimeout(resolve, delay));

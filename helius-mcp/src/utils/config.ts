@@ -9,6 +9,7 @@ export const KEYPAIR_PATH = path.join(CONFIG_DIR, "keypair.json");
 
 interface HeliusConfig {
   apiKey?: string;
+  apiKeyProjectId?: string;
   jwt?: string;
   network?: string;
   projectId?: string;
@@ -45,6 +46,7 @@ function recoverPartialConfig(raw: string): HeliusConfig {
       key: "network",
       regex: /"network"\s*:\s*"(mainnet|mainnet-beta|devnet)"/,
     },
+    { key: "apiKeyProjectId", regex: /"apiKeyProjectId"\s*:\s*"([^"]+)"/ },
     { key: "projectId", regex: /"projectId"\s*:\s*"([^"]+)"/ },
   ];
 
@@ -163,18 +165,22 @@ export function saveConfig(config: HeliusConfig): void {
 }
 
 export function getSharedApiKey(): string | undefined {
-  return loadConfig().apiKey;
+  const { apiKey, apiKeyProjectId, projectId } = loadConfig();
+  return apiKeyProjectId && apiKeyProjectId !== projectId ? undefined : apiKey;
 }
 
-export function setSharedApiKey(apiKey: string): void {
+export function setSharedApiKey(apiKey: string, projectId?: string): void {
   const config = loadConfig();
   config.apiKey = apiKey;
+  config.apiKeyProjectId = projectId;
+  if (projectId) config.projectId = projectId;
   saveConfig(config);
 }
 
 export function clearSharedApiKey(): void {
   const config = loadConfig();
   delete config.apiKey;
+  delete config.apiKeyProjectId;
   saveConfig(config);
 }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -131,5 +131,21 @@ describePosix('config file permissions', () => {
       jwt: 'round-trip-jwt',
       apiKey: 'round-trip-key',
     });
+  });
+
+  it('stops using a project-bound credential after a project switch', async ({ onTestFinished }) => {
+    vi.stubEnv('HELIUS_API_KEY', undefined);
+    vi.stubEnv('HELIUS_MCP_SHARED_CREDENTIAL', undefined);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const config = await import('../src/utils/config.js');
+    const helius = await import('../src/utils/helius.js');
+    config.setSharedApiKey('saved', 'a');
+    helius.setApiKey('saved', 'a');
+    expect(helius.getApiKey()).toBe('saved');
+    saveConfig({ ...loadConfig(), projectId: 'b' });
+    expect(config.getSharedApiKey()).toBeUndefined();
+    expect(helius.hasApiKey()).toBe(false);
+    saveConfig({ ...loadConfig(), projectId: 'a' });
+    expect(helius.getApiKey()).toBe('saved');
   });
 });

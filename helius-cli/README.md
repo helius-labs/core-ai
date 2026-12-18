@@ -81,11 +81,14 @@ Config and keypair are stored under `~/.helius/`:
 └── keypair.json   # Solana keypair (if generated with keygen)
 ```
 
-API keys are resolved in this order:
+Both legacy keys and v2 token secrets work with the same settings. A public token ID (starting with `htid_`) cannot authenticate. Credentials are resolved in this order:
 
 1. `--api-key <key>` flag
 2. `HELIUS_API_KEY` environment variable
 3. `~/.helius/config.json`
+4. A legacy key from the selected project when you have a signed-in session
+
+`helius apikeys create` follows the portal rollout for the signed-in user. V2 creation prints the secret once (in `data.apiTokenSecret` for `--json`). Keep that output private. The CLI saves it when no credential is configured. An existing credential stays selected. Listing, RPC templates, and `config show --reveal` never display a v2 secret. If you lose it, create a replacement and disable the lost token in the dashboard.
 
 ```bash
 helius config show                # View current config
@@ -108,8 +111,8 @@ helius config clear               # Reset config
 | `helius pay <payment-intent-id>` | Pay a renewal or pending payment intent |
 | `helius projects` | List all projects |
 | `helius project [id]` | Get project details |
-| `helius apikeys [project-id]` | List API keys |
-| `helius apikeys create [project-id]` | Create a new API key |
+| `helius apikeys [project-id]` | List legacy keys and masked API token metadata |
+| `helius apikeys create [project-id]` | Create a key or token according to the portal rollout |
 | `helius usage [project-id]` | Show credits usage |
 | `helius status` | Show account status: plan, credits, billing cycle |
 | `helius plans` | List available Helius plans and pricing |

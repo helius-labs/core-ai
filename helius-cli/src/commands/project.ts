@@ -1,10 +1,13 @@
+import { projectTokens } from "../lib/api-tokens.js";
+import { printTokens } from "./apikeys.js";
+import { endpointKey } from "./rpc.js";
 import chalk from "chalk";
 import { getProject, listProjects } from "../lib/api.js";
 import { getJwt } from "../lib/config.js";
 import { formatEnumLabel } from "../lib/formatters.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
-export async function projectCommand(projectId?: string, options: OutputOptions = {}): Promise<void> {
+export async function projectCommand(projectId?: string, options: OutputOptions & { apiKey?: string } = {}): Promise<void> {
   const spinner = createSpinner(options);
 
   try {
@@ -55,6 +58,7 @@ export async function projectCommand(projectId?: string, options: OutputOptions 
 
     spinner?.start("Fetching project details...");
     const projectDetails = await getProject(jwt, id);
+    const apiTokens = await projectTokens(jwt, id).list(!!projectDetails.apiKeys?.length);
     spinner?.stop();
 
     if (options.json) {
@@ -62,8 +66,8 @@ export async function projectCommand(projectId?: string, options: OutputOptions 
       const rpcRecords = projectListItem?.dnsRecords?.filter(r => r.usageType === "rpc") || [];
       const endpoints: Record<string, string> = {};
 
-      if (rpcRecords.length === 0 && projectDetails.apiKeys && projectDetails.apiKeys.length > 0) {
-        const apiKey = projectDetails.apiKeys[0].keyId;
+      if (rpcRecords.length === 0) {
+        const apiKey = endpointKey(projectDetails.apiKeys?.[0]?.keyId, options.apiKey) ?? "YOUR_HELIUS_API_KEY";
         endpoints.mainnet = `https://mainnet.helius-rpc.com/?api-key=${apiKey}`;
         endpoints.devnet = `https://devnet.helius-rpc.com/?api-key=${apiKey}`;
       } else {
@@ -81,6 +85,7 @@ export async function projectCommand(projectId?: string, options: OutputOptions 
           billingPeriodStart: projectListItem.subscription.billingPeriodStart,
           billingPeriodEnd: projectListItem.subscription.billingPeriodEnd,
         } : null,
+        apiTokens,
         apiKeys: (projectDetails.apiKeys || []).map(k => ({
           keyId: k.keyId,
           keyName: k.keyName,
@@ -104,6 +109,8 @@ export async function projectCommand(projectId?: string, options: OutputOptions 
       console.log(`  ${chalk.gray("Plan:")}        ${formatEnumLabel(projectListItem.subscription.plan)}`);
       console.log(`  ${chalk.gray("Period:")}      ${projectListItem.subscription.billingPeriodStart?.split('T')[0] || 'N/A'} - ${projectListItem.subscription.billingPeriodEnd?.split('T')[0] || 'N/A'}`);
     }
+
+    printTokens(apiTokens);
 
     // API Keys
     if (projectDetails.apiKeys && projectDetails.apiKeys.length > 0) {

@@ -1,10 +1,15 @@
 import chalk from "chalk";
 import { listProjects, getProject } from "../lib/api.js";
-import { getJwt } from "../lib/config.js";
+import { getJwt, getApiKey } from "../lib/config.js";
 import { formatEnumLabel } from "../lib/formatters.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
-export async function rpcCommand(projectId?: string, options: OutputOptions = {}): Promise<void> {
+export function endpointKey(legacy?: string, override?: string): string | null {
+  const configured = override || process.env.HELIUS_API_KEY || getApiKey();
+  return configured?.startsWith("hts_") || !legacy || /^ht(s|id)_/.test(legacy) ? null : legacy;
+}
+
+export async function rpcCommand(projectId?: string, options: OutputOptions & { apiKey?: string } = {}): Promise<void> {
   const spinner = createSpinner(options);
 
   try {
@@ -53,14 +58,10 @@ export async function rpcCommand(projectId?: string, options: OutputOptions = {}
       const fullProject = await getProject(jwt, project.id);
       spinner?.stop();
 
-      if (!fullProject.apiKeys || fullProject.apiKeys.length === 0) {
-        exitWithError("NO_API_KEYS", "No API keys found", undefined, !!options.json);
-      }
-
-      const apiKey = fullProject.apiKeys[0].keyId;
+      const apiKey = endpointKey(fullProject.apiKeys?.[0]?.keyId, options.apiKey);
       const endpoints = {
-        mainnet: `https://mainnet.helius-rpc.com/?api-key=${apiKey}`,
-        devnet: `https://devnet.helius-rpc.com/?api-key=${apiKey}`,
+        mainnet: `https://mainnet.helius-rpc.com/?api-key=${apiKey ?? "YOUR_HELIUS_API_KEY"}`,
+        devnet: `https://devnet.helius-rpc.com/?api-key=${apiKey ?? "YOUR_HELIUS_API_KEY"}`,
       };
 
       if (options.json) {
@@ -79,7 +80,9 @@ export async function rpcCommand(projectId?: string, options: OutputOptions = {}
       console.log(chalk.bold("Devnet:"));
       console.log(`  ${chalk.blue(endpoints.devnet)}`);
 
-      if (fullProject.apiKeys.length > 1) {
+      if (!apiKey) {
+        console.log("Replace YOUR_HELIUS_API_KEY with a saved token secret or API key. To create one, run helius apikeys create.");
+      } else if (fullProject.apiKeys.length > 1) {
         console.log(chalk.gray(`\n(Using first API key. You have ${fullProject.apiKeys.length} keys available.)`));
       }
       return;
