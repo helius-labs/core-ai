@@ -379,15 +379,17 @@ function TransferForm() {
 
     const signature = result.result;
 
-    // 6. Parse transaction for confirmation display
-    const parseRes = await fetch('/api/helius/v0/transactions', {
+    // 6. Parse transaction for confirmation display (Parsed Events, through the backend proxy)
+    const parseRes = await fetch('/api/helius/v1/parsed-events/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transactions: [signature] }),
     });
-    const [parsed] = await parseRes.json();
+    const [result] = await parseRes.json();
 
-    return { signature, description: parsed?.description };
+    // Right after sending, the transaction may not have landed yet (parserStatus "ERROR")
+    const description = result?.parserStatus === 'OK' ? result.parsed.summary?.description : undefined;
+    return { signature, description };
   }
 
   // render form...

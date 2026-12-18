@@ -48,7 +48,7 @@ Identify what the user is building, then read the relevant reference files befor
 
 | Intent | Route |
 |--------|-------|
-| transaction history (parsed) | `references/enhanced-transactions.md` |
+| transaction history (parsed) | `references/enhanced-transactions.md` (Parsed Events; `/v0` only on devnet) |
 | transaction history (balance deltas) | `references/wallet-api.md` |
 | transaction triggers | `references/webhooks.md` |
 | real-time (WebSocket) | `references/websockets.md` |
@@ -60,7 +60,7 @@ Identify what the user is building, then read the relevant reference files befor
 
 ### Transaction Sending & Swaps
 **Read**: `references/sender.md`, `references/priority-fees.md`
-**APIs**: Sender endpoint, Priority Fee API (`getPriorityFeeEstimate`), Enhanced Transactions API
+**APIs**: Sender endpoint, Priority Fee API (`getPriorityFeeEstimate`), Parsed Events API (parse what landed)
 **MCP tools** (if available): `getPriorityFeeEstimate`, `getSenderInfo`, `parseTransactions`, `transferSol`, `transferToken`, `simulateTransaction`, `simulateBundle`, `getBundleStatuses`
 **When**: sending SOL/SPL tokens, sending transactions, Jito bundles, swap APIs (DFlow, Jupiter, Titan), trading bots, swap interfaces, transaction optimization
 
@@ -97,9 +97,9 @@ Enhanced WebSockets (Developer+) for most needs; Laserstream gRPC (Business+ mai
 
 ### Transaction History & Parsing
 **Read**: `references/enhanced-transactions.md`
-**APIs**: Enhanced Transactions API (`getTransactionsByAddress`, `parseTransactions`), RPC (`getTransactionsForAddress`, `getTransfersByAddress`)
+**APIs**: Parsed Events API (`POST /v1/parsed-events/transactions`, `/transaction-history`, `/scan`; SDK: `helius.parsedEvents`), RPC (`getTransactionsForAddress`, `getTransfersByAddress`). The older Enhanced Transactions API (`/v0`, `helius.enhanced`) is for devnet only.
 **MCP tools** (if available): `parseTransactions`, `getTransactionHistory`, `scanTransactionHistory`, `getTransfersByAddress`
-**When**: human-readable tx data, transaction explorers, swap/transfer/NFT sale analysis, history filtering by type/time/slot
+**When**: human-readable tx data, transaction explorers, swap/transfer/NFT sale analysis, history filtering by program/instruction/mint/time/slot
 
 ### Shielded Transfers (Solana Privacy Rings)
 **APIs**: Solana Privacy Rings indexer (`https://mainnet.helius-rpc.com/v1/spr/<method>`), `@heliuslabs/spr` SDK
@@ -151,7 +151,7 @@ Follow these rules in ALL implementations:
 ### Data Queries
 - Use Helius APIs (via MCP, SDK, or REST) for live blockchain data — never hardcode or mock chain state
 - Prefer `parseTransactions` over raw RPC for transaction history — it returns human-readable data
-- For wallet transaction history, use `getTransactionsByAddress` (REST: `GET /v0/addresses/{addr}/transactions`, SDK: `helius.enhanced.getTransactionsByAddress()`) or `getTransactionsForAddress` ([REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`) or `getTransactionHistory` (MCP) — never manually chain `getSignaturesForAddress` + `getTransaction`. The combined endpoints handle signature fetching, enrichment, and pagination in a single call. Note: these methods have **different parameter shapes and pagination** — see `references/enhanced-transactions.md`.
+- To parse transactions or fetch parsed wallet history on mainnet, use **Parsed Events** (REST: `POST /v1/parsed-events/transactions` and `POST /v1/parsed-events/transaction-history`, SDK: `helius.parsedEvents.parseTransactions()` and `helius.parsedEvents.getTransactionHistory()`, MCP: `parseTransactions` and `getTransactionHistory`). NEVER use the older Enhanced Transactions API (`POST /v0/transactions`, `GET /v0/addresses/{addr}/transactions`, `helius.enhanced`) on mainnet: it costs 10x the credits and gets no new parsers. Use it only on devnet, where Parsed Events is unavailable. For raw, unparsed history with filters, use `getTransactionsForAddress` ([REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`). Never manually chain `getSignaturesForAddress` + `getTransaction`. These methods have **different parameter shapes and pagination** — see `references/enhanced-transactions.md`.
 - For a per-transfer feed (one row per token/SOL transfer with mint/direction/counterparty/time filters rather than one row per transaction), use `getTransfersByAddress` (SDK: `helius.getTransfersByAddress([address, config])`, MCP: `heliusTransaction.getTransfersByAddress`).
 - Use `getAssetsByOwner` with `showFungible: true` to get both NFTs and fungible tokens in one call
 - Use `searchAssets` for multi-criteria queries instead of client-side filtering
@@ -190,11 +190,11 @@ Follow these rules in ALL implementations:
 - Prefer `getTokenBalances` (compact per-token lines) over `getWalletBalances` (full portfolio with metadata) when you don't need USD values or SOL balance
 
 ### Common Pitfalls
-- **SDK parameter names differ from API names** — The REST API uses kebab-case (`before-signature`), the Enhanced SDK uses camelCase (`beforeSignature`), and the RPC SDK uses different names entirely (`paginationToken`). Always check `references/enhanced-transactions.md` for the parameter name mapping before writing pagination or filtering code.
-- **Never use `any` for SDK request params** — Import the proper request types (`GetEnhancedTransactionsByAddressRequest`, `GetTransactionsForAddressConfigFull`, etc.) so TypeScript catches name mismatches at compile time. A wrong param name like `before` instead of `beforeSignature` silently does nothing.
+- **Parameter names differ across history methods** — Parsed Events takes a JSON body (`paginationToken`, `time.gte`, `slot.gte`), `helius.getTransactionsForAddress()` nests its filters (`filters.blockTime.gte`), and the MCP flattens them (`blockTimeGte`). Always check `references/enhanced-transactions.md` for the parameter name mapping before writing pagination or filtering code.
+- **Never use `any` for SDK request params** — Import the proper request types (`GetParsedTransactionHistoryRequest` from `helius-sdk/parsedEvents/types`, `GetTransactionsForAddressConfigFull` from `helius-sdk/types/types`) so TypeScript catches name mismatches at compile time.
 - **Some features require paid Helius plans** — Ascending sort, certain pagination modes, and advanced filters on `getTransactionHistory` may return "only available for paid plans". When this happens, suggest alternative approaches (e.g., use `parseTransactions` with specific signatures, or use `getWalletFundedBy` instead of ascending sort to find first transactions).
-- **Two SDK methods for transaction history** — `helius.enhanced.getTransactionsByAddress()` and `helius.getTransactionsForAddress()` have completely different parameter shapes and pagination mechanisms. Do not mix them. See `references/enhanced-transactions.md` for details.
-- **Don't roll your own transaction history pipeline** — Manually calling `getSignaturesForAddress` then `getTransaction` for each signature is slower, more expensive, and misses Enhanced Transaction parsing. Use `getTransactionsByAddress` (REST: `GET /v0/addresses/{addr}/transactions`, SDK: `helius.enhanced.getTransactionsByAddress()`) or `getTransactionsForAddress` ([REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`) for application code, or `getTransactionHistory` (MCP) for agent queries. These combine fetching and parsing in one call. Note: `getTransactionsByAddress` and `getTransactionsForAddress` have **different parameter shapes and pagination** — see `references/enhanced-transactions.md`.
+- **Two SDK methods for transaction history** — `helius.parsedEvents.getTransactionHistory()` (parsed) and `helius.getTransactionsForAddress()` (raw) have different parameter shapes and response formats. Do not mix them. See `references/enhanced-transactions.md` for details.
+- **Don't roll your own transaction history pipeline** — Manually calling `getSignaturesForAddress` then `getTransaction` for each signature is slower, more expensive, and returns unparsed data. In application code, use Parsed Events history (REST: `POST /v1/parsed-events/transaction-history`, SDK: `helius.parsedEvents.getTransactionHistory()`) for parsed data or `getTransactionsForAddress` ([REST RPC](https://www.helius.dev/docs/api-reference/rpc/http/gettransactionsforaddress), SDK: `helius.getTransactionsForAddress()`) for raw data. For agent queries, use `getTransactionHistory` (MCP). Note: these have **different parameter shapes and pagination** — see `references/enhanced-transactions.md`.
 - **Don't confuse `getTransactionHistory` with `getWalletHistory`** — `getTransactionHistory` (MCP, parsed with the Parsed Events API on mainnet) returns parsed transaction data (summary type, decoded instructions, transfers). `getWalletHistory` (Wallet API) returns balance changes per transaction. They have different response formats and use cases. See `references/enhanced-transactions.md` vs `references/wallet-api.md`.
 - **Don't confuse `getTransactionHistory` with `getTransfersByAddress`** — `getTransactionHistory` returns one row per transaction (full parsed tx). `getTransfersByAddress` returns one row per transfer (mint, amount, from/to, direction). Pick the granularity that matches what you actually need — per-transfer rows are easier to aggregate by mint/counterparty; per-transaction rows are easier for narrative descriptions.
 - **Search a long history with `scanTransactionHistory`, not by paging and filtering** — To find the transactions that call a program's instructions or touch a token mint, use `scanTransactionHistory` (Parsed Events scan, mainnet only). The server filters each page of up to 1,000 transactions and returns only the matches, as parsed transactions, signatures, or a count. A request can return no matches and still return a `paginationToken`; keep calling with it to scan further.
