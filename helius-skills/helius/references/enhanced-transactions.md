@@ -181,7 +181,7 @@ const paidUsdc = result.parsed.instructions.some((ix) =>
   BigInt(String(ix.decoded?.args.amount ?? 0)) >= payment.baseUnits);
 ```
 
-Mark the payment paid with a conditional update (only while it is still pending), and fulfill the order as a separate, idempotent, retried step, so a fulfillment failure after the payment is recorded is never lost.
+One transfer can carry several references, so the reference alone does not stop one transaction from paying several orders. Store the signature on the payment under a unique index, treat a conflict on it as a rejection, and mark the payment paid with a conditional update (only while it is still pending). Fulfill the order as a separate, idempotent, retried step, so a fulfillment failure after the payment is recorded is never lost.
 
 ## Parsed Transaction History
 

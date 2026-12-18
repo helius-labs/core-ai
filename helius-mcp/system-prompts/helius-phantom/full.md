@@ -125,7 +125,7 @@ Use this when the user wants to:
 Use this when the user wants to:
 - Accept SOL or USDC payments
 - Build a checkout flow with backend verification
-- Verify payments on-chain on the server with the Parsed Events API: the transaction succeeded and contains a transfer from the payer to the recipient, for the amount, carrying the payment's unique reference account. Fulfill as a separate, retried step
+- Verify payments on-chain on the server with the Parsed Events API: the transaction succeeded and contains a transfer from the payer to the recipient, for the amount, carrying the payment's unique reference account, and the transaction has not paid another order (unique index on its signature). Fulfill as a separate, retried step
 - Display live price conversions
 
 ### Frontend Security
@@ -248,7 +248,7 @@ Many real tasks span multiple domains. Here's how to compose them:
 
 ### "Accept crypto payments"
 1. Read `references/payments.md` + `references/helius-sender.md` + `references/helius-enhanced-transactions.md`
-2. Architecture: Backend creates payment tx → Phantom signs → Sender submits → backend verifies on-chain via Parsed Events (`POST /v1/parsed-events/transactions`): transaction succeeded, the transfer carries the payment's unique reference and the right recipient and amount; then fulfill as a separate, retried step
+2. Architecture: Backend creates payment tx → Phantom signs → Sender submits → backend verifies on-chain via Parsed Events (`POST /v1/parsed-events/transactions`): transaction succeeded, the transfer carries the payment's unique reference and the right recipient and amount, and the signature is unique across payments; then fulfill as a separate, retried step
 3. Always verify payment on the server before fulfilling orders
 
 ## Rules
@@ -1524,7 +1524,7 @@ const paidUsdc = result.parsed.instructions.some((ix) =>
   BigInt(String(ix.decoded?.args.amount ?? 0)) >= payment.baseUnits);
 ```
 
-Mark the payment paid with a conditional update (only while it is still pending), and fulfill the order as a separate, idempotent, retried step, so a fulfillment failure after the payment is recorded is never lost.
+One transfer can carry several references, so the reference alone does not stop one transaction from paying several orders. Store the signature on the payment under a unique index, treat a conflict on it as a rejection, and mark the payment paid with a conditional update (only while it is still pending). Fulfill the order as a separate, idempotent, retried step, so a fulfillment failure after the payment is recorded is never lost.
 
 ## Parsed Transaction History
 
@@ -4504,7 +4504,8 @@ export async function POST(req: Request) {
   const reference = (await generateKeyPairSigner()).address;
 
   // Record exactly what the confirm route must find on-chain.
-  // Put a unique index on payments.reference.
+  // Put unique indexes on payments.reference and payments.txHash: one transaction
+  // can carry several references, so only the txHash index stops it paying two orders.
   const payment = await db.payments.create({
     data: {
       orderId,
@@ -4567,13 +4568,25 @@ export async function POST(req: Request) {
   if (!payment) return Response.json({ status: "rejected" }, { status: 404 });
 
   if (payment.status === "pending") {
+    // One transaction pays one order: refuse a transaction already recorded for another payment
+    const usedElsewhere = await db.payments.findFirst({ where: { txHash, NOT: { id: paymentId } } });
+    if (usedElsewhere) return Response.json({ status: "rejected" });
+
     const verdict = await verifyOnChain(payment, txHash);
     if (verdict !== "paid") return Response.json({ status: verdict });
 
-    const { count } = await db.payments.updateMany({
-      where: { id: paymentId, status: "pending" },
-      data: { status: "paid", txHash },
-    });
+    let count: number;
+    try {
+      ({ count } = await db.payments.updateMany({
+        where: { id: paymentId, status: "pending" },
+        data: { status: "paid", txHash },
+      }));
+    } catch (err) {
+      // The unique index on payments.txHash: a concurrent request recorded this
+      // transaction for another payment between the check above and this update.
+      if (isUniqueViolation(err)) return Response.json({ status: "rejected" });
+      throw err;
+    }
     if (count === 0) {
       // Another request recorded the payment first. Go on only if it recorded this transaction.
       const current = await db.payments.findUnique({ where: { id: paymentId } });
@@ -4588,6 +4601,12 @@ export async function POST(req: Request) {
   // Paid on-chain: fulfill, or retry a fulfillment that failed before
   const fulfilled = await fulfillPayment(paymentId);
   return Response.json({ status: fulfilled ? "paid" : "pending" });
+}
+
+// Prisma reports a unique-index conflict as P2002; Postgres drivers as 23505
+function isUniqueViolation(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return code === "P2002" || code === "23505";
 }
 
 async function verifyOnChain(payment: Payment, txHash: string): Promise<"paid" | "pending" | "rejected"> {
@@ -4710,7 +4729,7 @@ function PriceDisplay({ usdAmount }: { usdAmount: number }) {
 ## Best Practices
 
 1. **Always verify on-chain** — don't trust client-side confirmation alone. Parse the signature with the Helius Parsed Events API on the server and check the transaction status, payer, recipient, and amount.
-2. **Bind each payment to its transaction** — give every payment a unique reference account, append it to the transfer instruction, and accept only a transaction whose transfer carries it. Mark the payment paid with a conditional update before fulfilling.
+2. **Bind each payment to its transaction** — give every payment a unique reference account, append it to the transfer instruction, and accept only a transaction whose transfer carries it. Store the transaction signature under a unique index so one transaction pays one order, and mark the payment paid with a conditional update before fulfilling.
 3. **Make fulfillment retryable** — keep "paid" and "fulfilled" as separate states, make fulfillment idempotent, and retry paid-but-unfulfilled payments from a scheduled job.
 4. **Handle price volatility** — lock prices or use stablecoins (USDC) for predictable amounts.
 5. **Set expiration** — payment requests should expire (blockhash expiry is ~60 seconds; create fresh transactions for each attempt).
@@ -4722,7 +4741,8 @@ function PriceDisplay({ usdAmount }: { usdAmount: number }) {
 - **Using `signAndSendTransaction` when `signTransaction` + Sender is available** — for extension wallets, use `signTransaction` + Helius Sender for better landing rates. Note: embedded wallets (`"google"`, `"apple"`) only support `signAndSendTransaction`. See `references/transactions.md`.
 - **Not verifying on the server** — the client can lie about transaction success. Always verify on-chain using the Helius Parsed Events API.
 - **Checking only that the transaction succeeded** — any successful signature passes that check, including a 0.000001 SOL transfer or a payment already used for another order. Check the payer, recipient, amount, and the payment's reference.
-- **Matching a payment on payer, recipient, and amount alone** — the payer is whatever the client sent, so any matching transfer, such as an earlier one from the same wallet, can be credited to the wrong order. Only the unique reference ties a transaction to one payment.
+- **Matching a payment on payer, recipient, and amount alone** — the payer is whatever the client sent, so any matching transfer, such as an earlier one from the same wallet, can be credited to the wrong order. The unique reference ties a transaction to its payment.
+- **Relying on the reference alone** — one transfer can carry several references, so a single transaction could satisfy several orders. Keep a unique index on the stored transaction signature, and treat a conflict on it as a rejection.
 - **Fulfilling in the same step that marks the payment paid, with no retry** — if fulfillment throws after the payment is marked paid, every retry sees "paid" and the order is never fulfilled. Keep fulfillment as its own state, retry it, and check the result of the conditional update instead of assuming it applied.
 - **Treating "not found" as failed** — right after Sender returns, Parsed Events can answer `parserStatus: "ERROR"` with `transaction_not_found` until the transaction lands. Answer "pending" and retry; don't fail the order.
 - **Using the old `/v0/transactions` endpoint on mainnet** — Enhanced Transactions costs 100 credits per call against 10 and returns a different, flat shape. Use it only on devnet.
