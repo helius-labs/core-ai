@@ -3,7 +3,7 @@ import type { ActionRegistry } from '../router/action-registry.js';
 import { getHeliusClient, hasApiKey } from '../utils/helius.js';
 import { formatSolCompact } from '../utils/formatters.js';
 import { noApiKeyResponse } from './shared.js';
-import { mcpText, handleToolError } from '../utils/errors.js';
+import { mcpText, handleToolError, getErrorMessage, extractHttpGuidance } from '../utils/errors.js';
 import { contextFromExtra } from '../utils/request-context.js';
 
 export function registerNetworkTools(registry: ActionRegistry) {
@@ -22,12 +22,18 @@ export function registerNetworkTools(registry: ActionRegistry) {
 
         // Fire all requests in parallel — Kit returns bigint for numeric fields
         // wrapAutoSend in the SDK already calls .send() on pending RPC requests
-        const [epochInfo, supplyResult, version, perfSamples] = await Promise.all([
+        // allSettled, so one failed call (e.g. getSupply timing out) doesn't hide the others
+        const settled = await Promise.allSettled([
           (helius as any).getEpochInfo(),
           (helius as any).getSupply(),
           (helius as any).getVersion(),
           (helius as any).getRecentPerformanceSamples(Math.max(1, Math.min(samples, 720))),
         ]);
+        const failed = settled.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+        if (failed.length === settled.length) throw failed[0].reason;
+        const [epochInfo, supplyResult, version, perfSamples] = settled.map((r) =>
+          r.status === 'fulfilled' ? r.value : undefined,
+        );
 
         const lines = ['**Solana Network Status**', ''];
 
@@ -100,6 +106,23 @@ export function registerNetworkTools(registry: ActionRegistry) {
         // Version — no bigint issues
         if (version) {
           lines.push(`**Cluster Version:** ${version['solana-core']}`);
+        }
+
+        // Name each failed section with its error, plus the HTTP guidance handleToolError
+        // would have given, so a 429 or plan gate still reads differently from a timeout
+        const sections = ['Epoch info', 'SOL supply', 'Cluster version', 'TPS'];
+        const unavailable: string[] = [];
+        const guidance = new Set<string>();
+        settled.forEach((r, i) => {
+          if (r.status !== 'rejected') return;
+          const msg = getErrorMessage(r.reason);
+          unavailable.push(`- ${sections[i]}: ${msg}`);
+          const hint = extractHttpGuidance(msg);
+          if (hint) guidance.add(hint);
+        });
+        if (unavailable.length > 0) {
+          lines.push('', '**Unavailable:**', ...unavailable);
+          if (guidance.size > 0) lines.push('', ...guidance);
         }
 
         return mcpText(lines.join('\n'));
