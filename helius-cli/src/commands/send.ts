@@ -9,7 +9,9 @@ import {
   type CompiledTransactionMessage,
   type CompiledTransactionMessageWithLifetime,
 } from "@solana/kit";
-import { setupClient, type ResolveOptions } from "../lib/helius.js";
+import { sendViaSender } from "helius-sdk/transactions/sendViaSender";
+import { resolveApiKey, resolveNetwork, setupClient, type ResolveOptions } from "../lib/helius.js";
+import { SENDER_MAINNET_ONLY, warnIgnoredSenderRegion } from "../lib/sender.js";
 import { outputJson, exitWithError, handleCommandError, createSpinner, withRetry, confirmDestructive, type OutputOptions, type RetryOptions } from "../lib/output.js";
 import { validateBase64Transaction, validateSignature } from "../lib/validation.js";
 
@@ -86,41 +88,51 @@ export async function sendRawCommand(base64Tx: string, options: SendOptions = {}
   }
 }
 
-export async function sendSenderCommand(base64Tx: string, options: SendOptions & { region?: string } = {}): Promise<void> {
+export async function sendSenderCommand(
+  base64Tx: string,
+  options: SendOptions & { region?: string; swqosOnly?: boolean } = {},
+): Promise<void> {
   const spinner = createSpinner(options);
   try {
     const txErr = validateBase64Transaction(base64Tx);
     if (txErr) exitWithError("INVALID_INPUT", txErr, undefined, !!options.json);
     const trimmedTx = base64Tx.trim();
+    warnIgnoredSenderRegion(options.region);
+    if (resolveNetwork(options) === "devnet") {
+      exitWithError("INVALID_INPUT", SENDER_MAINNET_ONLY, undefined, !!options.json);
+    }
+    const swqosOnly = !!options.swqosOnly;
+    const route = swqosOnly ? "Helius Sender (SWQOS-only)" : "Helius Sender";
 
     if (options.dryRun) {
-      const region = options.region || "Default";
       spinner?.succeed("Dry run — transaction not submitted");
-      if (options.json) { outputJson({ dryRun: true, transaction: trimmedTx, region }); return; }
-      console.log(chalk.yellow(`\n  Dry run — transaction would be sent via Helius Sender (${region}) but was not submitted.`));
+      if (options.json) { outputJson({ dryRun: true, transaction: trimmedTx, swqosOnly }); return; }
+      console.log(chalk.yellow(`\n  Dry run — transaction would be sent via ${route} but was not submitted.`));
       return;
     }
 
     if (!(await confirmDestructive(
-      chalk.yellow(`\n  Send this transaction via Helius Sender (${options.region || "Default"})? (y/N) `),
+      chalk.yellow(`\n  Send this transaction via ${route}? (y/N) `),
       options,
     ))) {
       console.log(chalk.gray("  Cancelled."));
       return;
     }
 
-    const helius = await setupClient(spinner, options, "Resolving API key...");
-
-    const region = (options.region || "Default") as any;
-    spinner?.start(`Sending via Helius Sender (${region})...`);
-    const signature = await withRetry(() => helius.tx.sendTransaction({
-      base64: trimmedTx,
-      sendOptions: { region },
-    } as any), options, spinner);
+    spinner?.start("Resolving API key...");
+    const apiKey = await resolveApiKey(options);
+    spinner?.start(`Sending via ${route}...`);
+    // Resubmitting the same signed bytes is safe to retry: it has one signature.
+    const signature = await withRetry(() => sendViaSender(trimmedTx, {
+      apiKey,
+      swqosOnly,
+      mevProtect: false,
+      skipPreflight: true,
+    }), options, spinner);
     spinner?.stop();
 
     if (options.json) { outputJson({ signature }); return; }
-    console.log(chalk.green("\nTransaction sent via Helius Sender!"));
+    console.log(chalk.green(`\nTransaction sent via ${route}!`));
     console.log(`  ${chalk.gray("Signature:")} ${chalk.cyan(signature)}`);
   } catch (error) {
     handleCommandError(error, options, spinner);

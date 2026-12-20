@@ -660,7 +660,8 @@ function emitAlreadySubscribed(
   console.log("\n" + chalk.green("Wallet already has a project on this plan."));
   console.log(`\nProject ID: ${chalk.cyan(result.projectId)}`);
   if (apiKey) {
-    printKeyAndEndpoints(apiKey, result.endpoints);
+    // helius-sdk 4.0.0+ types endpoints as nullable; it is set whenever apiKey is
+    printKeyAndEndpoints(apiKey, result.endpoints ?? buildEndpoints(apiKey));
   } else {
     printNoKeyYet();
   }

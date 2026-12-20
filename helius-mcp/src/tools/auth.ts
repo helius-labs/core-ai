@@ -385,19 +385,17 @@ export function registerAuthTools(registry: ActionRegistry) {
           couponCode,
         });
 
-        if (result.kind === 'already_subscribed' && !result.apiKey) {
-          return renderSignupAndPayResult(result);
-        }
-
         if (result.kind === 'already_subscribed') {
-          setApiKey(result.apiKey);
-          setSharedApiKey(result.apiKey);
+          const { apiKey } = result;
+          if (!apiKey) return renderSignupAndPayResult(result);
+          setApiKey(apiKey);
+          setSharedApiKey(apiKey);
           setJwt(result.jwt);
           return mcpText(
             `**Helius Account Found**\n\n` +
               `You already have a Helius account on this plan. No payment was needed.\n\n` +
               `- **Project ID:** \`${result.projectId}\`\n` +
-              renderConfiguredKey(result.apiKey, { withRpc: true }) + '\n' +
+              renderConfiguredKey(apiKey, { withRpc: true }) + '\n' +
               `API key configured for this session. ${fullKeyLocation()}`,
           );
         }
@@ -970,39 +968,49 @@ function renderProjectWithoutKey(projectId: string): string {
 
 type SignupAndPayResult = import('helius-sdk/auth/types').SignupAndPayResult;
 
+// Signup never creates an API key (helius-sdk 4.0.0+), so a project can come back without one.
+function renderSignupWithoutKey(
+  result: Extract<SignupAndPayResult, { kind: 'completed' | 'already_subscribed' }>,
+): { content: { type: 'text'; text: string }[] } {
+  clearSavedApiKey();
+  setJwt(result.jwt);
+  const heading = result.kind === 'completed'
+    ? '**Helius Account Created**'
+    : '**Helius Account Found**\n\nYou already have a Helius account on this plan. No payment was needed.';
+  const tx = result.kind === 'completed' && result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '';
+  return mcpText(`${heading}\n\n${tx}${renderProjectWithoutKey(result.projectId)}`);
+}
+
 function renderSignupAndPayResult(result: SignupAndPayResult): { content: { type: 'text'; text: string }[] } {
-  if ((result.kind === 'completed' || result.kind === 'already_subscribed') && !result.apiKey) {
-    clearSavedApiKey();
-    setJwt(result.jwt);
-    const heading = result.kind === 'completed'
-      ? '**Helius Account Created**'
-      : '**Helius Account Found**\n\nYou already have a Helius account on this plan. No payment was needed.';
-    const tx = result.kind === 'completed' && result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '';
-    return mcpText(`${heading}\n\n${tx}${renderProjectWithoutKey(result.projectId)}`);
-  }
   switch (result.kind) {
-    case 'completed':
-      setApiKey(result.apiKey);
-      setSharedApiKey(result.apiKey);
+    case 'completed': {
+      const { apiKey } = result;
+      if (!apiKey) return renderSignupWithoutKey(result);
+      setApiKey(apiKey);
+      setSharedApiKey(apiKey);
       setJwt(result.jwt);
       return mcpText(
         `**Helius Account Created**\n\n` +
           `- **Project ID:** \`${result.projectId}\`\n` +
-          renderConfiguredKey(result.apiKey, { withRpc: true }) +
+          renderConfiguredKey(apiKey, { withRpc: true }) +
           (result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '') +
           `\nAPI key configured for this session. ${fullKeyLocation()}`,
       );
-    case 'already_subscribed':
-      setApiKey(result.apiKey);
-      setSharedApiKey(result.apiKey);
+    }
+    case 'already_subscribed': {
+      const { apiKey } = result;
+      if (!apiKey) return renderSignupWithoutKey(result);
+      setApiKey(apiKey);
+      setSharedApiKey(apiKey);
       setJwt(result.jwt);
       return mcpText(
         `**Helius Account Found**\n\n` +
           `You already have a Helius account on this plan. No payment was needed.\n\n` +
           `- **Project ID:** \`${result.projectId}\`\n` +
-          renderConfiguredKey(result.apiKey) +
+          renderConfiguredKey(apiKey) +
           `\nAPI key configured for this session. ${fullKeyLocation()}`,
       );
+    }
     case 'upgrade_required':
       return mcpText(
         `**Plan change required**\n\n` +

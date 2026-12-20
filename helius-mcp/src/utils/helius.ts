@@ -1,4 +1,5 @@
 import { createHelius, type HeliusClient } from 'helius-sdk';
+import type { CreateSmartTxInput } from 'helius-sdk/transactions/types';
 import { MCP_USER_AGENT } from '../http.js';
 import { getSharedApiKey } from './config.js';
 import { wrapClientWithResilience, withResilience, READ_TIMEOUT_MS } from './resilience.js';
@@ -119,6 +120,22 @@ export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {
     }));
   }
   return heliusClient;
+}
+
+/**
+ * Sends a transaction the MCP builds and signs. Mainnet sends go through Helius
+ * Sender. Sender is mainnet-only and the SDK refuses it on a devnet client, so
+ * devnet sends go through `sendSmartTransaction`, which builds the same
+ * transaction without the Sender tip.
+ */
+export function sendWrite(
+  helius: HeliusClient,
+  ctx: RequestContext | null | undefined,
+  input: Pick<CreateSmartTxInput, 'signers' | 'instructions'>,
+): Promise<string> {
+  return getNetwork(ctx) === 'devnet'
+    ? helius.tx.sendSmartTransaction(input)
+    : helius.tx.sendTransactionWithSender(input);
 }
 
 export function setNetwork(network: 'mainnet-beta' | 'devnet'): void {

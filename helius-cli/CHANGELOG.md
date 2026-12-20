@@ -15,8 +15,14 @@
 - `tx history` takes `--after`, `--sort-order`, `--status`, `--token-accounts`, `--commitment`, block time and slot bounds, and `--pagination-token`, and prints the next page's token. On devnet, `--status`, `--token-accounts`, and `--pagination-token` exit with an error, since Enhanced Transactions doesn't support them.
 - `tx parse` takes any number of signatures, sending at most 100 per request.
 - `stake withdraw` and `stake withdraw-instruction` take `--destination`, `--amount`, and `--raw-amount`. By default they withdraw the whole balance, rent-exempt reserve included, which closes the stake account, and send it to the signer.
+- `send sender` takes `--swqos-only`, which routes through SWQoS only, with a lower minimum tip.
 
 ### Fixed
+- **`send sender` sends through Helius Sender.** It sent through ordinary RPC while printing "Transaction sent via Helius Sender!". It now posts the signed transaction to `https://mainnet.helius-rpc.com/fast` with your API key, and refuses devnet, where Sender is unavailable.
+- **`reclaim` works again.** It sent through the regional Sender endpoints in helius-sdk 3.x, which Helius has closed and which answer every request with 403. The CLI now uses helius-sdk 5, which sends to the single mainnet Sender endpoint. A real run refuses devnet; a dry run still scans it.
+- **`reclaim --retry` cannot pay for a batch twice.** Each batch is built and signed once, and a retry resends those same bytes. It used to rebuild and re-sign, so a batch that Sender delivered but answered with a 5xx could be sent again under a new signature, paying a second fee and tip, and reported as failed. When a send fails that way, `reclaim` now waits for the batch's signature to confirm or its blockhash to expire before deciding.
+- **`--region` is ignored** on `send sender` and `reclaim`, with a warning, since Sender has one endpoint. It is hidden from help, and `reclaim --json` no longer reports a `region`.
+- Sender HTTP errors are classified by status, so a Sender 429 or 5xx is retryable.
 - **`stake withdraw` works.** It never loaded the `--keypair` signer and passed the stake account where the SDK expects the withdraw authority, with no destination or amount. Like `stake create` and `stake unstake`, it now prints a signed transaction ready for `helius send broadcast`.
 - **`zk proofs` sends the hashes as a list.** It sent `{ hashes: [...] }` as the RPC params instead of the list of hashes.
 - **`program accounts-all` sends the program ID.** It passed `[programId, config]` as the program ID, so the request was malformed and `--data-size` was ignored.

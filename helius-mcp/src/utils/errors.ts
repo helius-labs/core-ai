@@ -142,6 +142,27 @@ function extractHttpMeta(msg: string, _guidance: string): ErrorMeta {
   return { type: 'API', code: 'UNKNOWN', retryable: false, recovery: 'Check the error message for details' };
 }
 
+// ─── Sender Rejections ───
+
+// The SDK reports a Sender HTTP failure as `Sender HTTP <status>: <body>`.
+const SENDER_HTTP_ERROR = /Sender HTTP (\d{3})/;
+
+const SENDER_REJECTED_RECOVERY = 'Helius Sender rejected the transaction for the reason in the error above. Sender is available on every plan, including Free, so this is not a plan limit and changing plans will not fix it.';
+
+/**
+ * Sender is on every plan, so a Sender 4xx is never a plan limit. Without this
+ * a 403 would get the plan-upgrade guidance. A 401 (bad key) and 429 (rate
+ * limit) keep their general guidance, and 5xx keeps the retry guidance.
+ */
+function senderRejection(msg: string, fallbackPrefix: string): McpToolResponse | null {
+  const status = SENDER_HTTP_ERROR.exec(msg)?.[1];
+  if (!status || !status.startsWith('4') || status === '401' || status === '429') return null;
+  return mcpError(
+    `**${fallbackPrefix}:** ${msg}\n\n${SENDER_REJECTED_RECOVERY}`,
+    { type: 'API', code: `SENDER_HTTP_${status}`, retryable: false, recovery: SENDER_REJECTED_RECOVERY },
+  );
+}
+
 // ─── Catch-Block Handler Chain ───
 
 type ErrorHandler = {
@@ -160,6 +181,8 @@ export function handleToolError(
       if (handler.match(msg)) return handler.respond(msg);
     }
   }
+  const sender = senderRejection(msg, fallbackPrefix);
+  if (sender) return sender;
   const guidance = extractHttpGuidance(msg);
   if (guidance) {
     const meta = extractHttpMeta(msg, guidance);

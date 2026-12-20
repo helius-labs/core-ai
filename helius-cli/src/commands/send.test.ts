@@ -6,6 +6,8 @@ const h = vi.hoisted(() => ({
   mockSendTx: vi.fn(),
   mockPoll: vi.fn(),
   mockGetCu: vi.fn(),
+  mockSendViaSender: vi.fn(),
+  network: "mainnet" as "mainnet" | "devnet",
 }));
 
 vi.mock("../lib/helius.js", () => ({
@@ -17,6 +19,12 @@ vi.mock("../lib/helius.js", () => ({
       getComputeUnits: (...args: unknown[]) => h.mockGetCu(...args),
     },
   }),
+  resolveApiKey: vi.fn().mockResolvedValue("test-api-key"),
+  resolveNetwork: () => h.network,
+}));
+
+vi.mock("helius-sdk/transactions/sendViaSender", () => ({
+  sendViaSender: (...args: unknown[]) => h.mockSendViaSender(...args),
 }));
 
 vi.mock("ora", () => {
@@ -34,6 +42,7 @@ import {
   sendPollCommand,
   sendComputeUnitsCommand,
 } from "./send.js";
+import { classifyError } from "../lib/output.js";
 
 interface CapturedJson {
   ok: boolean;
@@ -107,8 +116,9 @@ describe("send commands input pre-validation and execution", () => {
 
   it("supports dry-run and trims padded base64 in sendSenderCommand without submitting", async () => {
     h.mockSendTx.mockReset();
+    h.mockSendViaSender.mockReset();
     const { json, exitCode } = await captureStdout(() =>
-      sendSenderCommand(`  ${h.VALID_TX_B64}  `, { dryRun: true, region: "US_EAST", json: true }),
+      sendSenderCommand(`  ${h.VALID_TX_B64}  `, { dryRun: true, json: true }),
     );
 
     expect(exitCode).toBeNull();
@@ -116,9 +126,44 @@ describe("send commands input pre-validation and execution", () => {
     expect(json?.data).toEqual({
       dryRun: true,
       transaction: h.VALID_TX_B64,
-      region: "US_EAST",
+      swqosOnly: false,
     });
     expect(h.mockSendTx).not.toHaveBeenCalled();
+    expect(h.mockSendViaSender).not.toHaveBeenCalled();
+  });
+
+  it("sends sendSenderCommand through Sender with the API key, not through plain RPC", async () => {
+    h.mockSendTx.mockReset();
+    h.mockSendViaSender.mockReset().mockResolvedValue("sig-sender");
+    const { json, exitCode } = await captureStdout(() =>
+      sendSenderCommand(h.VALID_TX_B64, { yes: true, json: true, region: "US_EAST", swqosOnly: true }),
+    );
+
+    expect(exitCode).toBeNull();
+    expect(json?.data).toEqual({ signature: "sig-sender" });
+    expect(h.mockSendTx).not.toHaveBeenCalled();
+    expect(h.mockSendViaSender).toHaveBeenCalledWith(h.VALID_TX_B64, {
+      apiKey: "test-api-key",
+      swqosOnly: true,
+      mevProtect: false,
+      skipPreflight: true,
+    });
+  });
+
+  it("refuses sendSenderCommand on devnet, where Sender is unavailable", async () => {
+    h.network = "devnet";
+    h.mockSendViaSender.mockReset();
+    try {
+      const { json, exitCode } = await captureStdout(() =>
+        sendSenderCommand(h.VALID_TX_B64, { yes: true, json: true }),
+      );
+
+      expect(exitCode).toBe(53);
+      expect(json?.error_code).toBe("INVALID_INPUT");
+      expect(h.mockSendViaSender).not.toHaveBeenCalled();
+    } finally {
+      h.network = "mainnet";
+    }
   });
 
   it("rejects invalid signatures in sendPollCommand", async () => {
@@ -140,5 +185,18 @@ describe("send commands input pre-validation and execution", () => {
     expect(invalidRes.exitCode).toBe(53);
     expect(invalidRes.json?.error_code).toBe("INVALID_INPUT");
     expect(h.mockGetCu).not.toHaveBeenCalled();
+  });
+});
+
+describe("classifyError on Sender responses", () => {
+  it.each([
+    ["Sender HTTP 429: Too Many Requests", "RATE_LIMITED", true],
+    ["Sender HTTP 502: Bad Gateway", "SERVER_ERROR", true],
+    ["Sender HTTP 400: tip too low", "INVALID_INPUT", false],
+    ["Sender HTTP 401: Unauthorized", "INVALID_API_KEY", false],
+  ])("classifies %s as %s", (msg, errorCode, retryable) => {
+    const result = classifyError(new Error(msg));
+    expect(result.errorCode).toBe(errorCode);
+    expect(result.retryable).toBe(retryable);
   });
 });

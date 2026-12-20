@@ -236,7 +236,8 @@ export function registerHttpErrorClass(cls: new (...args: any[]) => { status: nu
  *
  * Three classification tiers:
  *   1. HeliusHttpError (restRequest() path) — exact HTTP status property
- *   2. Status embedded in message (enhanced TX: "Helius HTTP 429:", webhooks: "HTTP error! status: 429")
+ *   2. Status embedded in message (enhanced TX: "Helius HTTP 429:", webhooks: "HTTP error! status: 429",
+ *      Sender: "Sender HTTP 429:")
  *   3. Keyword matching (RPC caller path: "RPC error (method): <server message>")
  */
 export function classifyError(error: unknown): ErrorClassification {
@@ -249,13 +250,16 @@ export function classifyError(error: unknown): ErrorClassification {
 
   // Tier 2 — HTTP status embedded in message (Enhanced TX, webhooks, and auth SDK paths)
   // Matches: "Helius HTTP 429: ...", "HTTP error! status: 429 - ...", or
-  // "API error (429): ..." (helius-sdk/auth authRequest — signup, projects, oauth)
+  // "API error (429): ..." (helius-sdk/auth authRequest — signup, projects, oauth), or
+  // "Sender HTTP 429: ..." (helius-sdk Sender helpers — send sender, reclaim)
   const heliusMatch = msg.match(/Helius HTTP (\d+):/);
   const webhookMatch = msg.match(/HTTP error! status: (\d+)/);
   const authApiMatch = msg.match(/API error \((\d+)\)/);
+  const senderMatch = msg.match(/Sender HTTP (\d+):/);
   const embeddedStatus = heliusMatch ? parseInt(heliusMatch[1], 10)
     : webhookMatch ? parseInt(webhookMatch[1], 10)
     : authApiMatch ? parseInt(authApiMatch[1], 10)
+    : senderMatch ? parseInt(senderMatch[1], 10)
     : null;
   if (embeddedStatus !== null) {
     return classifyByStatus(embeddedStatus);
