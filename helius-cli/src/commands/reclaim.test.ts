@@ -8,6 +8,9 @@ const h = vi.hoisted(() => ({
   OWNER: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY",
   mockGetAllTokenAccounts: vi.fn(),
   mockSendViaSender: vi.fn(),
+  mockCreateWithTip: vi.fn(),
+  mockPoll: vi.fn(),
+  mockDetermineTip: vi.fn(),
   mockLoadKeypair: vi.fn(),
   mockCreateSigner: vi.fn(),
   mockGetCloseIx: vi.fn(),
@@ -18,9 +21,27 @@ const { OWNER } = h;
 vi.mock("../lib/helius.js", () => ({
   setupClient: vi.fn().mockResolvedValue({
     getAllTokenAccountsByOwner: (...args: unknown[]) => h.mockGetAllTokenAccounts(...args),
-    tx: { sendTransactionWithSender: (...args: unknown[]) => h.mockSendViaSender(...args) },
+    tx: {
+      createSmartTransaction: vi.fn(),
+      pollTransactionConfirmation: (...args: unknown[]) => h.mockPoll(...args),
+    },
   }),
+  resolveApiKey: vi.fn().mockResolvedValue("test-api-key"),
   resolveNetwork: () => h.network,
+}));
+
+vi.mock("helius-sdk/transactions/sendViaSender", () => ({
+  sendViaSender: (...args: unknown[]) => h.mockSendViaSender(...args),
+}));
+
+vi.mock("helius-sdk/transactions/determineTip", () => ({
+  determineTipSol: (...args: unknown[]) => h.mockDetermineTip(...args),
+}));
+
+vi.mock("helius-sdk/transactions/createSmartTransactionWithTip", () => ({
+  makeCreateSmartTransactionWithTip: () => ({
+    create: (...args: unknown[]) => h.mockCreateWithTip(...args),
+  }),
 }));
 
 vi.mock("../lib/wallet.js", () => ({
@@ -30,6 +51,7 @@ vi.mock("../lib/wallet.js", () => ({
 vi.mock("@solana/kit", () => ({
   address: (a: string) => a,
   createKeyPairSignerFromBytes: (...args: unknown[]) => h.mockCreateSigner(...args),
+  getSignatureFromTransaction: (tx: { sig: string }) => tx.sig,
 }));
 
 vi.mock("@solana-program/token", () => ({
@@ -141,20 +163,110 @@ describe("reclaim command", () => {
     h.mockCreateSigner.mockResolvedValue({ address: OWNER });
     h.mockGetCloseIx.mockReturnValue({});
     h.network = "mainnet";
+    // Each built batch gets its own signature and wire bytes, like a real signed tx.
+    let built = 0;
+    h.mockCreateWithTip.mockReset().mockImplementation(async () => {
+      built += 1;
+      return { signed: { sig: `sig-${built}` }, base64: `wire-${built}`, lifetime: { lastValidBlockHeight: 100n } };
+    });
+    h.mockSendViaSender.mockImplementation(async () => "sig-from-sender");
+    h.mockPoll.mockReset().mockImplementation(async (sig: string) => sig);
+    h.mockDetermineTip.mockReset().mockResolvedValue(1_500_000n);
   });
 
-  it("sends through Sender without a region, ignoring a legacy --region", async () => {
+  it("builds and signs a batch once, sends those bytes with the API key, and confirms its signature", async () => {
     h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
-    h.mockSendViaSender.mockResolvedValue("sig-1");
+
+    const { json } = await captureStdout(() => reclaimCommand(OWNER, baseOpts));
+
+    expect(json?.ok).toBe(true);
+    expect(json?.data.successes[0].signature).toBe("sig-1");
+    expect(json?.data).not.toHaveProperty("region");
+    expect(h.mockCreateWithTip).toHaveBeenCalledTimes(1);
+    expect(h.mockCreateWithTip.mock.calls[0][0].tipAmount).toBe(1_500_000);
+    expect(h.mockSendViaSender).toHaveBeenCalledWith("wire-1", {
+      apiKey: "test-api-key",
+      swqosOnly: false,
+      mevProtect: false,
+      skipPreflight: true,
+    });
+    expect(h.mockPoll).toHaveBeenCalledWith("sig-1", expect.objectContaining({ lastValidBlockHeight: 100n }));
+  });
+
+  it("retries a 502 by resending the same signed bytes, never a new signature", async () => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+    h.mockSendViaSender
+      .mockRejectedValueOnce(new Error("Sender HTTP 502: Bad Gateway"))
+      .mockResolvedValueOnce("sig-1");
+
+    const { json } = await captureStdout(() => reclaimCommand(OWNER, { ...baseOpts, retry: 1 }));
+
+    expect(json?.ok).toBe(true);
+    expect(h.mockCreateWithTip).toHaveBeenCalledTimes(1);
+    expect(h.mockSendViaSender.mock.calls.map((c) => c[0])).toEqual(["wire-1", "wire-1"]);
+  });
+
+  it("counts a batch as landed when a 502 hid its delivery and the resend is refused", async () => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+    h.mockSendViaSender
+      .mockRejectedValueOnce(new Error("Sender HTTP 502: Bad Gateway"))
+      .mockRejectedValueOnce(new Error('{"code":-32002,"message":"Transaction already processed"}'));
+
+    const { json } = await captureStdout(() => reclaimCommand(OWNER, { ...baseOpts, retry: 1 }));
+
+    expect(json?.ok).toBe(true);
+    expect(json?.data.closed).toBe(1);
+    expect(h.mockPoll).toHaveBeenCalledWith("sig-1", expect.anything());
+  });
+
+  it("reports the send error when a 502 batch never confirms before its blockhash expires", async () => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+    h.mockSendViaSender.mockRejectedValue(new Error("Sender HTTP 502: Bad Gateway"));
+    h.mockPoll.mockRejectedValue(new Error("Block height (200) exceeded lastValidBlockHeight (100) and tx not found in a confirmed block"));
+
+    const { json } = await captureStdout(() => reclaimCommand(OWNER, baseOpts));
+
+    expect(json?.ok).toBe(false);
+    expect(json?.details.failures[0].error).toBe("Sender HTTP 502: Bad Gateway");
+  });
+
+  it("fails a batch Sender rejects outright without waiting on confirmation", async () => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+    h.mockSendViaSender.mockRejectedValue(new Error("Sender HTTP 400: tip too low"));
+
+    const { json } = await captureStdout(() => reclaimCommand(OWNER, baseOpts));
+
+    expect(json?.ok).toBe(false);
+    expect(json?.details.failures[0].error).toBe("Sender HTTP 400: tip too low");
+    expect(h.mockPoll).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ tipAmount: "1" }, 1_000_000],
+    [{ tipAmount: "1", swqosOnly: true }, 5_000],
+    [{ tipAmount: "2000000" }, 2_000_000],
+  ])("tips like sendTransactionWithSender: %o pays %d lamports", async (extra, expected) => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+
+    await captureStdout(() => reclaimCommand(OWNER, { ...baseOpts, ...extra }));
+
+    expect(h.mockDetermineTip).not.toHaveBeenCalled();
+    expect(h.mockCreateWithTip.mock.calls[0][0].tipAmount).toBe(expected);
+  });
+
+  it("ignores a legacy --region and sends SWQOS-only when asked", async () => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
 
     const { json } = await captureStdout(() =>
       reclaimCommand(OWNER, { ...baseOpts, region: "US_EAST", swqosOnly: true }),
     );
 
     expect(json?.ok).toBe(true);
-    const sendArgs = h.mockSendViaSender.mock.calls[0][0];
-    expect(sendArgs).not.toHaveProperty("region");
-    expect(sendArgs.swqosOnly).toBe(true);
+    expect(json?.data).not.toHaveProperty("region");
+    const senderArgs = h.mockSendViaSender.mock.calls[0][1];
+    expect(senderArgs).not.toHaveProperty("region");
+    expect(senderArgs.swqosOnly).toBe(true);
+    expect(h.mockDetermineTip).toHaveBeenCalledWith(true);
   });
 
   it("refuses to send on devnet, where Sender is unavailable, before scanning", async () => {
@@ -184,7 +296,6 @@ describe("reclaim command", () => {
 
   it("returns ok:true and exit 0 when every batch lands", async () => {
     h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
-    h.mockSendViaSender.mockResolvedValue("sig-1");
 
     const { json, exitCode } = await captureStdout(() => reclaimCommand(OWNER, baseOpts));
 
@@ -216,7 +327,7 @@ describe("reclaim command", () => {
     // batch-size 1 → two single-account batches; first lands, second fails.
     h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1"), emptyAta("Ata2")]);
     h.mockSendViaSender
-      .mockResolvedValueOnce("sig-1")
+      .mockResolvedValueOnce("sig-from-sender")
       .mockRejectedValueOnce(new Error("boom"));
 
     const { json, exitCode } = await captureStdout(() =>

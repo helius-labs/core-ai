@@ -20,7 +20,8 @@
 ### Fixed
 - **`send sender` sends through Helius Sender.** It sent through ordinary RPC while printing "Transaction sent via Helius Sender!". It now posts the signed transaction to `https://mainnet.helius-rpc.com/fast` with your API key, and refuses devnet, where Sender is unavailable.
 - **`reclaim` works again.** It sent through the regional Sender endpoints in helius-sdk 3.x, which Helius has closed and which answer every request with 403. The CLI now uses helius-sdk 5, which sends to the single mainnet Sender endpoint. A real run refuses devnet; a dry run still scans it.
-- **`--region` is ignored** on `send sender` and `reclaim`, with a warning, since Sender has one endpoint. It is hidden from help, and `reclaim --dry-run --json` no longer reports a `region`.
+- **`reclaim --retry` cannot pay for a batch twice.** Each batch is built and signed once, and a retry resends those same bytes. It used to rebuild and re-sign, so a batch that Sender delivered but answered with a 5xx could be sent again under a new signature, paying a second fee and tip, and reported as failed. When a send fails that way, `reclaim` now waits for the batch's signature to confirm or its blockhash to expire before deciding.
+- **`--region` is ignored** on `send sender` and `reclaim`, with a warning, since Sender has one endpoint. It is hidden from help, and `reclaim --json` no longer reports a `region`.
 - Sender HTTP errors are classified by status, so a Sender 429 or 5xx is retryable.
 - **`stake withdraw` works.** It never loaded the `--keypair` signer and passed the stake account where the SDK expects the withdraw authority, with no destination or amount. Like `stake create` and `stake unstake`, it now prints a signed transaction ready for `helius send broadcast`.
 - **`zk proofs` sends the hashes as a list.** It sent `{ hashes: [...] }` as the RPC params instead of the list of hashes.

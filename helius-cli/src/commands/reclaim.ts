@@ -1,13 +1,24 @@
 import chalk from "chalk";
-import { address, createKeyPairSignerFromBytes, type KeyPairSigner } from "@solana/kit";
+import {
+  address,
+  createKeyPairSignerFromBytes,
+  getSignatureFromTransaction,
+  type KeyPairSigner,
+  type Signature,
+} from "@solana/kit";
 import { getCloseAccountInstruction } from "@solana-program/token";
+import type { HeliusClient } from "helius-sdk";
 import type { GtaV2Account } from "helius-sdk/types/types";
-import type { SendViaSenderOptions } from "helius-sdk/transactions/types";
-import { resolveNetwork, setupClient, type ResolveOptions } from "../lib/helius.js";
+import { MIN_TIP_LAMPORTS_MAX, MIN_TIP_LAMPORTS_SWQOS } from "helius-sdk/transactions/types";
+import { determineTipSol } from "helius-sdk/transactions/determineTip";
+import { makeCreateSmartTransactionWithTip } from "helius-sdk/transactions/createSmartTransactionWithTip";
+import { sendViaSender } from "helius-sdk/transactions/sendViaSender";
+import { resolveApiKey, resolveNetwork, setupClient, type ResolveOptions } from "../lib/helius.js";
 import { SENDER_MAINNET_ONLY, warnIgnoredSenderRegion } from "../lib/sender.js";
 import { loadKeypairFromFile } from "../lib/wallet.js";
 import { formatSol } from "../lib/formatters.js";
 import {
+  classifyError,
   outputJson,
   exitWithError,
   getExitCode,
@@ -40,6 +51,58 @@ interface ReclaimOptions extends OutputOptions, ResolveOptions, RetryOptions {
   limit?: string;
   dryRun?: boolean;
   yes?: boolean;
+}
+
+// sendTransactionWithSender's confirmation defaults, kept so a batch waits as long as before.
+const CONFIRM_TIMEOUT_MS = 60_000;
+const CONFIRM_INTERVAL_MS = 2_000;
+
+/**
+ * Sends one signed batch through Sender and waits for it to confirm.
+ *
+ * Retries resend the same signed bytes, so a batch has one signature and pays
+ * its fee and tip at most once. When an attempt fails in a way that may still
+ * have delivered the batch (a 5xx or a dropped connection), confirmation
+ * decides: polling stops at the blockhash's expiry, so a batch that landed is
+ * reported as landed, and one reported as failed cannot land later.
+ */
+async function sendSignedBatch(
+  helius: HeliusClient,
+  signed: { wire: string; signature: Signature; lastValidBlockHeight: bigint },
+  sender: { apiKey: string; swqosOnly: boolean },
+  options: RetryOptions,
+  spinner: ReturnType<typeof createSpinner>,
+): Promise<void> {
+  let mayHaveLanded = false;
+  let sendError: unknown = null;
+  try {
+    await withRetry(async () => {
+      try {
+        return await sendViaSender(signed.wire, { ...sender, mevProtect: false, skipPreflight: true });
+      } catch (err) {
+        const { errorCode } = classifyError(err);
+        if (errorCode === "SERVER_ERROR" || errorCode === "NETWORK_ERROR") mayHaveLanded = true;
+        throw err;
+      }
+    }, options, spinner);
+  } catch (err) {
+    if (!mayHaveLanded) throw err;
+    sendError = err;
+  }
+
+  try {
+    await withRetry(
+      () => helius.tx.pollTransactionConfirmation(signed.signature, {
+        timeout: CONFIRM_TIMEOUT_MS,
+        interval: CONFIRM_INTERVAL_MS,
+        lastValidBlockHeight: signed.lastValidBlockHeight,
+      }),
+      options,
+      spinner,
+    );
+  } catch (pollErr) {
+    throw sendError ?? pollErr;
+  }
 }
 
 interface ClosableAta {
@@ -319,8 +382,8 @@ export async function reclaimCommand(
     const destErr = validateAddress(destinationAddr);
     if (destErr) exitWithError("INVALID_ADDRESS", destErr, undefined, !!options.json);
     const destination = address(destinationAddr);
-    const senderOpts: SendViaSenderOptions = {};
-    if (options.swqosOnly) senderOpts.swqosOnly = true;
+    const swqosOnly = !!options.swqosOnly;
+    let tipOverride: bigint | null = null;
     if (options.tipAmount) {
       const tip = parseInt(options.tipAmount, 10);
       if (Number.isNaN(tip) || tip < 0) {
@@ -331,8 +394,19 @@ export async function reclaimCommand(
           !!options.json,
         );
       }
-      senderOpts.tipAmount = tip;
+      tipOverride = BigInt(tip);
     }
+
+    // Each batch is built and signed once, then only those bytes are retried
+    // (see sendSignedBatch). The SDK's sendTransactionWithSender rebuilds and
+    // re-signs on every call, so it is not used here. The tip follows its rule:
+    // --tip-amount, else the Jito tip floor, never below the tier minimum.
+    spinner?.start("Preparing Sender tip...");
+    const tierMinimum = swqosOnly ? MIN_TIP_LAMPORTS_SWQOS : MIN_TIP_LAMPORTS_MAX;
+    const tip = tipOverride ?? (await determineTipSol(swqosOnly));
+    const tipAmount = Number(tip < tierMinimum ? tierMinimum : tip);
+    const apiKey = await resolveApiKey(options);
+    const { create: createWithTip } = makeCreateSmartTransactionWithTip(helius.tx.createSmartTransaction);
 
     type BatchResult =
       | {
@@ -367,13 +441,17 @@ export async function reclaimCommand(
         `Closing batch ${i + 1}/${batches.length} (${batch.length} account${batch.length === 1 ? "" : "s"}) via Sender...`,
       );
       try {
-        const signature: string = await withRetry(
-          () =>
-            helius.tx.sendTransactionWithSender({
-              signers: [signer],
-              instructions,
-              ...senderOpts,
-            }),
+        // Building only reads chain state, so it is safe to retry.
+        const { signed, base64, lifetime } = await withRetry(
+          () => createWithTip({ signers: [signer], instructions, tipAmount }),
+          options,
+          spinner,
+        );
+        const signature = getSignatureFromTransaction(signed);
+        await sendSignedBatch(
+          helius,
+          { wire: base64, signature, lastValidBlockHeight: lifetime.lastValidBlockHeight },
+          { apiKey, swqosOnly },
           options,
           spinner,
         );
@@ -411,7 +489,6 @@ export async function reclaimCommand(
     const summary = {
       owner,
       destination: String(destination),
-      region: options.region || "Default",
       swqosOnly: !!options.swqosOnly,
       batchSize,
       totalBatches: batches.length,
