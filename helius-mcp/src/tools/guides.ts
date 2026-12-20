@@ -100,11 +100,17 @@ const ERROR_CODES: Record<string, { meaning: string; causes: string[]; fixes: st
   },
   '403': {
     meaning: 'Forbidden',
-    causes: ['IP blocked by WAF', 'Feature not available on plan', 'CORS origin not allowed'],
+    causes: [
+      'IP blocked by WAF',
+      'Feature not available on plan',
+      'CORS origin not allowed',
+      'Sender request sent to a closed host (`sender.helius-rpc.com` or a regional `*-sender.helius-rpc.com`), for example by helius-sdk before 5.0.0',
+    ],
     fixes: [
       'Check if your IP/hosting provider is blocked',
       'Verify feature is included in your plan',
       'Add your domain to allowed origins in dashboard',
+      'Send Sender transactions to `https://mainnet.helius-rpc.com/fast?api-key=YOUR_API_KEY` (or upgrade to helius-sdk 5.0.0+). Sender works on every plan, including Free, so this 403 is not a plan limit',
     ],
   },
   '502': {

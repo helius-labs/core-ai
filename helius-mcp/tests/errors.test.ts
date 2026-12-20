@@ -186,6 +186,42 @@ describe('handleToolError', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('string error');
   });
+
+  it('keeps the plan guidance for a 403 that is not from Sender', () => {
+    const result = handleToolError(new Error('HTTP 403: Forbidden'), 'Prefix');
+    expect(result.content[0].text).toContain('previewUpgrade');
+  });
+});
+
+describe('handleToolError on Sender rejections', () => {
+  // The body the closed regional Sender hosts return, as SDK 3.5.0 reported it.
+  const closedHost =
+    'Sender HTTP 403: Regional Sender endpoints are closed. Use https://mainnet.helius-rpc.com/fast?api-key=YOUR_API_KEY instead. ' +
+    'A Helius API key is required; all plans, including Free, are supported.';
+
+  it('reports a Sender 403 with its own reason, never as a plan limit', () => {
+    const text = handleToolError(new Error(closedHost), 'Error sending SOL transfer').content[0].text;
+    expect(text).toContain('Regional Sender endpoints are closed');
+    expect(text).toContain('"code":"SENDER_HTTP_403"');
+    expect(text).toContain('not a plan limit');
+    for (const upsell of ['previewUpgrade', 'getHeliusPlanInfo', 'getAccountPlan', 'restricted on your current plan']) {
+      expect(text).not.toContain(upsell);
+    }
+  });
+
+  it('treats other Sender 4xx responses the same way', () => {
+    const text = handleToolError(new Error('Sender HTTP 400: tip too low'), 'Prefix').content[0].text;
+    expect(text).toContain('"code":"SENDER_HTTP_400"');
+    expect(text).not.toContain('previewUpgrade');
+  });
+
+  it.each([
+    ['Sender HTTP 401: Unauthorized', 'HTTP_401'],
+    ['Sender HTTP 429: Too Many Requests', 'HTTP_429'],
+    ['Sender HTTP 502: Bad Gateway', 'HTTP_502'],
+  ])('leaves %s to the general HTTP guidance', (msg, code) => {
+    expect(handleToolError(new Error(msg), 'Prefix').content[0].text).toContain(`"code":"${code}"`);
+  });
 });
 
 // ─── Pre-built Handler Factories ───

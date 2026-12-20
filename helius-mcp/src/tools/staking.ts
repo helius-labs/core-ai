@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ActionRegistry } from '../router/action-registry.js';
 import { address } from '@solana/kit';
-import { getHeliusClient, hasApiKey, getSessionWalletAddress } from '../utils/helius.js';
+import { getHeliusClient, hasApiKey, getSessionWalletAddress, sendWrite } from '../utils/helius.js';
 import { mcpText, mcpError, handleToolError, isValidAddressFormat, missingParamError } from '../utils/errors.js';
 import { noApiKeyResponse } from './shared.js';
 import { resolveOwsOrKeypairSigner } from '../utils/ows.js';
@@ -57,10 +57,9 @@ export function registerStakingTools(registry: ActionRegistry) {
         const { instructions, stakeAccount } = await helius.stake.getStakeInstructions(signer as any, amount);
 
         // Send transaction — stakeAccount is a generated keypair that must co-sign
-        const signature = await helius.tx.sendTransactionWithSender({
+        const signature = await sendWrite(helius, ctx, {
           signers: [signer as any, stakeAccount],
           instructions: [...instructions],
-          region: 'Default',
         });
 
         const signerLabel = owsWallet ? `\`${walletAddress}\` (OWS: ${owsWallet})` : `\`${walletAddress}\``;
@@ -121,10 +120,9 @@ export function registerStakingTools(registry: ActionRegistry) {
         const ix = helius.stake.getUnstakeInstruction(signer as any, address(stakeAccountAddress));
 
         // Send transaction
-        const signature = await helius.tx.sendTransactionWithSender({
+        const signature = await sendWrite(helius, ctx, {
           signers: [signer as any],
           instructions: [ix],
-          region: 'Default',
         });
 
         const signerLabel = owsWallet ? `\`${walletAddress}\` (OWS: ${owsWallet})` : `\`${walletAddress}\``;
@@ -214,10 +212,9 @@ export function registerStakingTools(registry: ActionRegistry) {
         const ix = helius.stake.getWithdrawInstruction(signer as any, address(stakeAccountAddress), address(dest), lamports);
 
         // Send transaction
-        const signature = await helius.tx.sendTransactionWithSender({
+        const signature = await sendWrite(helius, ctx, {
           signers: [signer as any],
           instructions: [ix],
-          region: 'Default',
         });
 
         const solAmount = lamports / 1_000_000_000;

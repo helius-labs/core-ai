@@ -9,7 +9,7 @@ import {
   getTransferCheckedInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token';
-import { getHeliusClient, hasApiKey } from '../utils/helius.js';
+import { getHeliusClient, hasApiKey, sendWrite } from '../utils/helius.js';
 import { mcpText, mcpError, handleToolError, isValidAddressFormat } from '../utils/errors.js';
 import { noApiKeyResponse } from './shared.js';
 import { resolveOwsOrKeypairSigner } from '../utils/ows.js';
@@ -123,11 +123,10 @@ export function registerTransferTools(registry: ActionRegistry) {
             priorityFeeCap: 0,
           });
         } else {
-          // Use Helius Sender for optimal landing rates
-          signature = await helius.tx.sendTransactionWithSender({
+          // Helius Sender on mainnet for landing rates; devnet has no Sender
+          signature = await sendWrite(helius, ctx, {
             signers: [signer],
             instructions: [ix],
-            region: 'Default',
           });
         }
 
@@ -317,13 +316,12 @@ export function registerTransferTools(registry: ActionRegistry) {
             })
           : undefined;
 
-        // Send via Helius Sender
-        const signature = await helius.tx.sendTransactionWithSender({
+        // Helius Sender on mainnet for landing rates; devnet has no Sender
+        const signature = await sendWrite(helius, ctx, {
           signers: [signer],
           instructions: closeIx
             ? [createAtaIx, transferIx, closeIx]
             : [createAtaIx, transferIx],
-          region: 'Default',
         });
 
         const displayName = tokenSymbol

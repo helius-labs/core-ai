@@ -1302,14 +1302,22 @@ Examples:
 
 sendCmd
   .command("sender <base64-tx>")
-  .description("Send via Helius Sender for ultra-low latency")
-  .option("--region <region>", "Sender region (Default, US_SLC, US_EAST, etc.)")
+  .description("Send a signed transaction via Helius Sender for ultra-low latency (mainnet)")
+  .option("--swqos-only", "Route only through SWQoS (lower minimum tip)")
+  // Sender has one endpoint now; kept hidden so existing scripts run, with a warning that it is ignored.
+  .addOption(new Option("--region <region>").hideHelp())
   .option("--dry-run", "Preview without submitting the transaction")
   .option("-y, --yes", "Skip confirmation prompt")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
+The transaction must already be signed and include a tip to a Sender tip
+account (at least 0.001 SOL, or 0.000005 SOL with --swqos-only) and a priority
+fee; Sender rejects it otherwise. Sender is mainnet-only and works on every
+plan, including Free.
+
 Examples:
-  $ helius send sender <base64-tx> --region US_EAST --json`)
+  $ helius send sender <base64-tx> --json
+  $ helius send sender <base64-tx> --swqos-only --yes --json`)
   .action(function(this: any, tx: string) { sendSenderCommand(tx, opts(this)); });
 
 sendCmd
@@ -1343,7 +1351,8 @@ program
   .description("Close empty SPL token accounts and reclaim rent via Helius Sender")
   .option("-k, --keypair <path>", "Path to Solana keypair file", getDefaultKeypairPath())
   .option("--destination <addr>", "Address to receive reclaimed lamports (default: signer)")
-  .option("--region <region>", "Sender region (Default, US_SLC, US_EAST, etc.)", "Default")
+  // Sender has one endpoint now; kept hidden so existing scripts run, with a warning that it is ignored.
+  .addOption(new Option("--region <region>").hideHelp())
   .option("--swqos-only", "Route only through SWQoS (cheaper tip)")
   .option("--tip-amount <lamports>", "Override auto-tip for Sender")
   .option("--batch-size <n>", "Number of accounts closed per transaction", "20")
@@ -1356,12 +1365,12 @@ Examples:
   $ helius reclaim --dry-run
   $ helius reclaim --dry-run 86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY
   $ helius reclaim -y
-  $ helius reclaim --limit 50 --batch-size 15 --region US_EAST --swqos-only --yes --json
+  $ helius reclaim --limit 50 --batch-size 15 --swqos-only --yes --json
 
 Token-2022 accounts are not scanned in v1. Only empty, initialized (non-frozen)
 SPL Token accounts where closeAuthority is unset or matches the keypair will be
-closed. Each batch is sent independently via Helius Sender; a failed batch does
-not abort later batches.`)
+closed. Each batch is sent independently via Helius Sender (mainnet only); a
+failed batch does not abort later batches.`)
   .action(function(this: any, owner?: string) { reclaimCommand(owner, opts(this)); });
 
 // ── WebSocket subscriptions ──

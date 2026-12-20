@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   mockLoadKeypair: vi.fn(),
   mockCreateSigner: vi.fn(),
   mockGetCloseIx: vi.fn(),
+  network: "mainnet" as "mainnet" | "devnet",
 }));
 const { OWNER } = h;
 
@@ -19,6 +20,7 @@ vi.mock("../lib/helius.js", () => ({
     getAllTokenAccountsByOwner: (...args: unknown[]) => h.mockGetAllTokenAccounts(...args),
     tx: { sendTransactionWithSender: (...args: unknown[]) => h.mockSendViaSender(...args) },
   }),
+  resolveNetwork: () => h.network,
 }));
 
 vi.mock("../lib/wallet.js", () => ({
@@ -138,6 +140,46 @@ describe("reclaim command", () => {
     h.mockLoadKeypair.mockResolvedValue({ secretKey: new Uint8Array(64) });
     h.mockCreateSigner.mockResolvedValue({ address: OWNER });
     h.mockGetCloseIx.mockReturnValue({});
+    h.network = "mainnet";
+  });
+
+  it("sends through Sender without a region, ignoring a legacy --region", async () => {
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+    h.mockSendViaSender.mockResolvedValue("sig-1");
+
+    const { json } = await captureStdout(() =>
+      reclaimCommand(OWNER, { ...baseOpts, region: "US_EAST", swqosOnly: true }),
+    );
+
+    expect(json?.ok).toBe(true);
+    const sendArgs = h.mockSendViaSender.mock.calls[0][0];
+    expect(sendArgs).not.toHaveProperty("region");
+    expect(sendArgs.swqosOnly).toBe(true);
+  });
+
+  it("refuses to send on devnet, where Sender is unavailable, before scanning", async () => {
+    h.network = "devnet";
+
+    const { json, exitCode } = await captureStdout(() => reclaimCommand(OWNER, baseOpts));
+
+    expect(exitCode).toBe(53); // ExitCode.INVALID_INPUT
+    expect(json?.error_code).toBe("INVALID_INPUT");
+    expect(h.mockGetAllTokenAccounts).not.toHaveBeenCalled();
+    expect(h.mockSendViaSender).not.toHaveBeenCalled();
+  });
+
+  it("still allows a devnet dry run, which only scans", async () => {
+    h.network = "devnet";
+    h.mockGetAllTokenAccounts.mockResolvedValue([emptyAta("Ata1")]);
+
+    const { json } = await captureStdout(() =>
+      reclaimCommand(OWNER, { ...baseOpts, dryRun: true }),
+    );
+
+    expect(json?.ok).toBe(true);
+    expect(json?.data.dryRun).toBe(true);
+    expect(json?.data).not.toHaveProperty("region");
+    expect(h.mockSendViaSender).not.toHaveBeenCalled();
   });
 
   it("returns ok:true and exit 0 when every batch lands", async () => {

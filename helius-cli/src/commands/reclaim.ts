@@ -2,8 +2,9 @@ import chalk from "chalk";
 import { address, createKeyPairSignerFromBytes, type KeyPairSigner } from "@solana/kit";
 import { getCloseAccountInstruction } from "@solana-program/token";
 import type { GtaV2Account } from "helius-sdk/types/types";
-import type { SenderRegion, SendViaSenderOptions } from "helius-sdk/transactions/types";
-import { setupClient, type ResolveOptions } from "../lib/helius.js";
+import type { SendViaSenderOptions } from "helius-sdk/transactions/types";
+import { resolveNetwork, setupClient, type ResolveOptions } from "../lib/helius.js";
+import { SENDER_MAINNET_ONLY, warnIgnoredSenderRegion } from "../lib/sender.js";
 import { loadKeypairFromFile } from "../lib/wallet.js";
 import { formatSol } from "../lib/formatters.js";
 import {
@@ -53,6 +54,12 @@ export async function reclaimCommand(
 ): Promise<void> {
   const spinner = createSpinner(options);
   try {
+    warnIgnoredSenderRegion(options.region);
+    // Closing goes through Sender, which is mainnet-only. A dry run only scans, so it may use devnet.
+    if (!options.dryRun && resolveNetwork(options) === "devnet") {
+      exitWithError("INVALID_INPUT", SENDER_MAINNET_ONLY, undefined, !!options.json);
+    }
+
     // Load signer. Always required for a real run; optional in dry-run if
     // an explicit owner address is provided (useful for auditing a wallet).
     let signer: KeyPairSigner | null = null;
@@ -189,7 +196,6 @@ export async function reclaimCommand(
           totalReclaimableSol: totalReclaimable / 1_000_000_000,
           batches: batches.length,
           batchSize,
-          region: options.region || "Default",
           swqosOnly: !!options.swqosOnly,
           note: "Token-2022 accounts are not scanned in v1.",
           skipped: {
@@ -212,7 +218,7 @@ export async function reclaimCommand(
         `  ${chalk.gray("Total reclaimable:")} ${chalk.green(formatSol(totalReclaimable))}`,
       );
       console.log(
-        `  ${chalk.gray("Transactions:")} ${chalk.green(batches.length)} (batch size ${batchSize}, Sender region ${options.region || "Default"})`,
+        `  ${chalk.gray("Transactions:")} ${chalk.green(batches.length)} (batch size ${batchSize}, via Helius Sender${options.swqosOnly ? " SWQOS-only" : ""})`,
       );
       if (frozenSkipped) {
         console.log(
@@ -297,7 +303,7 @@ export async function reclaimCommand(
         `  ${chalk.gray("Reclaim:")} ~${formatSol(totalReclaimable)}`,
       );
       console.log(
-        `  ${chalk.gray("Transactions:")} ${batches.length} (batch size ${batchSize}, Sender region ${options.region || "Default"})`,
+        `  ${chalk.gray("Transactions:")} ${batches.length} (batch size ${batchSize}, via Helius Sender${options.swqosOnly ? " SWQOS-only" : ""})`,
       );
       console.log(
         `  ${chalk.gray("Destination:")} ${options.destination || signerAddress}`,
@@ -313,8 +319,7 @@ export async function reclaimCommand(
     const destErr = validateAddress(destinationAddr);
     if (destErr) exitWithError("INVALID_ADDRESS", destErr, undefined, !!options.json);
     const destination = address(destinationAddr);
-    const region = (options.region || "Default") as SenderRegion;
-    const senderOpts: SendViaSenderOptions = { region };
+    const senderOpts: SendViaSenderOptions = {};
     if (options.swqosOnly) senderOpts.swqosOnly = true;
     if (options.tipAmount) {
       const tip = parseInt(options.tipAmount, 10);
