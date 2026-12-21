@@ -48,7 +48,7 @@ export function registerAccountTools(registry: ActionRegistry) {
     },
     async ({ address, addresses, encoding }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       const err = validateEnum(encoding, ['base58', 'base64', 'jsonParsed'], 'Account Info Error', 'encoding');
       if (err) return err;
@@ -144,7 +144,7 @@ export function registerAccountTools(registry: ActionRegistry) {
     },
     async ({ owner, mint, page, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       if (!owner && !mint) {
@@ -227,7 +227,7 @@ export function registerAccountTools(registry: ActionRegistry) {
     },
     async ({ programId, limit, encoding, dataSize, paginationKey }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       const encErr = validateEnum(encoding, ['base58', 'base64', 'jsonParsed'], 'Program Accounts Error', 'encoding');
       if (encErr) return encErr;

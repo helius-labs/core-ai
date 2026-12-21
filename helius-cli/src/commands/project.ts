@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { getProject, listProjects } from "../lib/api.js";
-import { getJwt } from "../lib/config.js";
+import { getJwt, savedProjectIn } from "../lib/config.js";
 import { formatEnumLabel } from "../lib/formatters.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
@@ -25,7 +25,8 @@ export async function projectCommand(projectId?: string, options: OutputOptions 
         exitWithError("NO_PROJECTS", "No projects found", undefined, !!options.json);
       }
 
-      if (projects.length > 1) {
+      const saved = savedProjectIn(projects);
+      if (!saved && projects.length > 1) {
         if (options.json) {
           exitWithError("MULTIPLE_PROJECTS", "Multiple projects found, specify project ID", {
             projects: projects.map(p => ({ id: p.id, name: p.name })),
@@ -43,8 +44,8 @@ export async function projectCommand(projectId?: string, options: OutputOptions 
         process.exit(ExitCode.MULTIPLE_PROJECTS);
       }
 
-      id = projects[0].id;
-      projectListItem = projects[0];
+      projectListItem = saved ?? projects[0];
+      id = projectListItem.id;
     } else {
       // Get list item for metadata
       spinner?.start("Fetching projects...");

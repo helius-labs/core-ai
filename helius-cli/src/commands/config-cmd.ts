@@ -9,13 +9,14 @@ interface ConfigShowOptions extends OutputOptions {
 
 export function configShowCommand(options: ConfigShowOptions = {}): void {
   const config = load();
-  const displayKey = config.apiKey
-    ? (options.reveal ? config.apiKey : config.apiKey.slice(0, 8) + "...")
-    : null;
+  const display = (key: string | undefined) => (key ? (options.reveal ? key : key.slice(0, 8) + "...") : null);
+  const displayKey = display(config.apiKey);
+  const previousKey = display(config.previousApiKey);
 
   if (options.json) {
     outputJson({
       apiKey: displayKey,
+      previousApiKey: previousKey,
       network: config.network || "mainnet",
       projectId: config.projectId || null,
       loggedIn: !!config.jwt,
@@ -25,10 +26,11 @@ export function configShowCommand(options: ConfigShowOptions = {}): void {
 
   console.log(chalk.bold("\nHelius CLI Configuration:\n"));
   console.log(`  ${chalk.gray("API Key:")}     ${displayKey ? chalk.cyan(displayKey) : chalk.yellow("not set")}`);
+  if (previousKey) console.log(`  ${chalk.gray("Previous key:")} ${chalk.gray(previousKey)}`);
   console.log(`  ${chalk.gray("Network:")}     ${chalk.cyan(formatEnumLabel(config.network || "mainnet"))}`);
   console.log(`  ${chalk.gray("Project ID:")}  ${config.projectId ? chalk.cyan(config.projectId) : chalk.yellow("not set")}`);
   console.log(`  ${chalk.gray("Logged in:")}   ${config.jwt ? chalk.green("yes") : chalk.yellow("no")}`);
-  if (config.apiKey && !options.reveal) {
+  if ((config.apiKey || config.previousApiKey) && !options.reveal) {
     console.log(chalk.gray("\n  Use --reveal to show the full API key."));
   }
   console.log();

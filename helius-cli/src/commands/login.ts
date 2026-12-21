@@ -9,8 +9,16 @@ import {
   handleCommandError,
   createSpinner,
   classifyError,
+  exitWithError,
   type OutputOptions,
 } from "../lib/output.js";
+import {
+  setUpLogin,
+  loginSetupJson,
+  printLoginSetup,
+  ProjectNotFoundError,
+  type LoginSetupOptions,
+} from "../lib/login-setup.js";
 
 const DASHBOARD_URL = (process.env.HELIUS_DASHBOARD_URL ?? "https://dashboard.helius.dev").replace(
   /\/$/,
@@ -18,7 +26,7 @@ const DASHBOARD_URL = (process.env.HELIUS_DASHBOARD_URL ?? "https://dashboard.he
 );
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 
-interface LoginOptions extends OutputOptions {
+interface LoginOptions extends OutputOptions, LoginSetupOptions {
   /** Commander injects this — `--no-browser` flips it to false. Default true. */
   browser: boolean;
 }
@@ -30,26 +38,21 @@ export async function loginCommand(options: LoginOptions): Promise<void> {
     // Already-logged-in short-circuit. Probe the JWT server-side via /projects
     // so a revoked-but-not-yet-expired token still triggers a fresh login.
     const existing = getJwt();
-    if (existing) {
-      try {
-        await listProjects(existing);
-        const identity = describeJwtIdentity(existing);
-        const label = identity?.kind === "wallet"
-          ? `wallet ${identity.display}`
-          : (identity?.display ?? "your account");
-        if (options.json) {
-          outputJson({ status: "ALREADY_LOGGED_IN", identity: identity ?? null });
-          return;
-        }
-        console.log(chalk.green(`✓ Already logged in as ${chalk.cyan(label)}.`));
+    if (existing && await sessionIsValid(existing)) {
+      const identity = describeJwtIdentity(existing);
+      const label = identity?.kind === "wallet"
+        ? `wallet ${identity.display}`
+        : (identity?.display ?? "your account");
+      // Still set up the project and credential: a session from before login
+      // did this, or one whose project has no key yet, is not ready to use.
+      const setup = await setUpLogin(existing, options);
+      if (options.json) {
+        outputJson({ status: "ALREADY_LOGGED_IN", identity: identity ?? null, setup: loginSetupJson(setup) });
         return;
-      } catch (probeError) {
-        // Only a genuine auth failure (revoked/expired JWT → 401/403) should
-        // silently fall through to a fresh login. Transient failures (network,
-        // 5xx, rate limit) must surface rather than forcing a confusing re-login.
-        if (classifyError(probeError).errorCode !== "INVALID_API_KEY") throw probeError;
-        // JWT invalid/revoked — fall through to fresh login.
       }
+      console.log(chalk.green(`✓ Already logged in as ${chalk.cyan(label)}.`));
+      printLoginSetup(setup);
+      return;
     }
 
     const { codeVerifier, codeChallenge } = generatePkcePair();
@@ -112,18 +115,46 @@ export async function loginCommand(options: LoginOptions): Promise<void> {
           ? `wallet ${successIdentity.display}`
           : (result.user.id ?? "your account");
     spinner?.succeed(`Successfully logged in as ${chalk.cyan(successLabel)}`);
+    if (!options.json) console.log(chalk.gray("JWT saved to ~/.helius/config.json"));
 
+    const setup = await setUpLogin(result.access_token, options);
     if (options.json) {
       outputJson({
         status: "SUCCESS",
         user: result.user,
         identity: successIdentity ?? null,
         expires_at: new Date(Date.now() + result.expires_in * 1000).toISOString(),
+        setup: loginSetupJson(setup),
       });
     } else {
-      console.log(chalk.gray("JWT saved to ~/.helius/config.json"));
+      printLoginSetup(setup);
     }
   } catch (error) {
+    if (error instanceof ProjectNotFoundError) {
+      spinner?.stop();
+      exitWithError(
+        "PROJECT_NOT_FOUND",
+        `${error.message}. You are signed in; run \`helius login --project <id>\` with one of your projects.`,
+        { projects: error.projects.map((p) => ({ id: p.id, name: p.name || null })) },
+        !!options.json,
+      );
+    }
     handleCommandError(error, options, spinner, "AUTH_FAILED");
+  }
+}
+
+/**
+ * Probe the JWT server-side via /projects, so a revoked-but-not-yet-expired
+ * token still triggers a fresh login. Only a genuine auth failure (401/403)
+ * means "log in again"; transient failures (network, 5xx, rate limit) surface
+ * rather than forcing a confusing re-login.
+ */
+async function sessionIsValid(jwt: string): Promise<boolean> {
+  try {
+    await listProjects(jwt);
+    return true;
+  } catch (probeError) {
+    if (classifyError(probeError).errorCode !== "INVALID_API_KEY") throw probeError;
+    return false;
   }
 }

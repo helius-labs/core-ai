@@ -1,7 +1,15 @@
 import chalk from "chalk";
-import { getProject, listProjects, createApiKey } from "../lib/api.js";
-import { getJwt, getApiKey, getProjectId, setApiKey, setSharedApiKey, SHARED_CONFIG_PATH } from "../lib/config.js";
-import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
+import { getProject, listProjects } from "../lib/api.js";
+import {
+  createApiToken,
+  defaultTokenDescription,
+  isKeyLimitError,
+  listApiTokens,
+  type ApiToken,
+} from "../lib/api-tokens.js";
+import { getJwt, getApiKey, getProjectId, setApiKey, SHARED_CONFIG_PATH } from "../lib/config.js";
+import { HeliusHttpError } from "../lib/helius.js";
+import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, debug, type OutputOptions } from "../lib/output.js";
 
 async function resolveProjectId(jwt: string, projectId?: string, json?: boolean): Promise<string> {
   if (projectId) {
@@ -15,6 +23,12 @@ async function resolveProjectId(jwt: string, projectId?: string, json?: boolean)
       exitWithError("NO_PROJECTS", "No projects found", undefined, json);
     }
     throw new Error("No projects found. Create one in the dashboard at https://dashboard.helius.dev, or run `helius signup` to create a new account.");
+  }
+
+  // The project `helius login` or signup saved.
+  const saved = getProjectId();
+  if (saved && projects.some(p => p.id === saved)) {
+    return saved;
   }
 
   if (projects.length > 1) {
@@ -51,46 +65,85 @@ export async function apikeysCommand(projectId?: string, options: ApikeysOptions
     spinner?.start("Fetching API keys...");
     const id = await resolveProjectId(jwt, projectId, !!options.json);
     const project = await getProject(jwt, id);
+    const apiKeys = project.apiKeys || [];
+    // Tokens made since API tokens launched are not in the project's key list.
+    // Listing them is best-effort, so the keys still show if it fails.
+    let tokens: ApiToken[] | null = null;
+    try {
+      tokens = (await listApiTokens(jwt, id)).filter(t => t.apiTokenVersion === 2);
+    } catch (error) {
+      debug(`apikeys: could not list API tokens: ${error instanceof Error ? error.message : String(error)}`);
+    }
     spinner?.stop();
 
     if (options.json) {
       outputJson({
         projectId: id,
-        apiKeys: (project.apiKeys || []).map(k => ({
+        apiKeys: apiKeys.map(k => ({
           keyId: k.keyId,
           keyName: k.keyName,
           createdAt: k.createdAt,
         })),
+        // Secrets are shown once, at creation; only their ends are listed. null: could not list.
+        apiTokens: tokens?.map(t => ({
+          tokenId: t.apiTokenID,
+          name: t.apiTokenDescription,
+          hint: tokenHint(t),
+          createdAt: t.createdAt,
+        })) ?? null,
       });
       return;
     }
 
-    if (!project.apiKeys || project.apiKeys.length === 0) {
-      console.log(chalk.yellow("No API keys found for this project."));
+    if (apiKeys.length === 0 && tokens?.length === 0) {
+      console.log(chalk.yellow("No API keys or tokens found for this project. Create one with `helius apikeys create`."));
+      return;
+    }
+    if (apiKeys.length === 0 && !tokens) {
+      console.log(chalk.yellow("This project has no classic API keys, and its API tokens could not be listed. Try again, or see https://dashboard.helius.dev/api-keys."));
       return;
     }
 
-    console.log(chalk.bold(`\nAPI Keys for project ${chalk.cyan(id)}:\n`));
-    console.log(
-      chalk.gray("Key ID".padEnd(40)) +
-      chalk.gray("Name".padEnd(20)) +
-      chalk.gray("Created")
-    );
-    console.log(chalk.gray("-".repeat(70)));
-
-    for (const key of project.apiKeys) {
-      const createdAt = key.createdAt
-        ? new Date(key.createdAt).toLocaleDateString()
-        : "N/A";
+    if (apiKeys.length > 0) {
+      console.log(chalk.bold(`\nAPI Keys for project ${chalk.cyan(id)}:\n`));
       console.log(
-        chalk.cyan(key.keyId.padEnd(40)) +
-        (key.keyName || "Unnamed").padEnd(20) +
-        createdAt
+        chalk.gray("Key ID".padEnd(40)) +
+        chalk.gray("Name".padEnd(20)) +
+        chalk.gray("Created")
       );
+      console.log(chalk.gray("-".repeat(70)));
+
+      for (const key of apiKeys) {
+        console.log(
+          chalk.cyan(key.keyId.padEnd(40)) +
+          (key.keyName || "Unnamed").padEnd(20) +
+          formatDate(key.createdAt)
+        );
+      }
+    }
+
+    if (tokens && tokens.length > 0) {
+      console.log(chalk.bold(`\nAPI Tokens for project ${chalk.cyan(id)}:\n`));
+      console.log(
+        chalk.gray("Token".padEnd(20)) +
+        chalk.gray("Name".padEnd(40)) +
+        chalk.gray("Created")
+      );
+      console.log(chalk.gray("-".repeat(70)));
+      for (const token of tokens) {
+        console.log(
+          chalk.cyan(tokenHint(token).padEnd(20)) +
+          (token.apiTokenDescription || "Unnamed").padEnd(40) +
+          formatDate(token.createdAt)
+        );
+      }
+      console.log(chalk.gray("\nA token's secret is shown once, when it is created."));
+    } else if (!tokens) {
+      console.log(chalk.gray("\n(Could not list API tokens.)"));
     }
 
     console.log(
-      `\n${chalk.gray(`Total: ${project.apiKeys.length} API key(s)`)}`
+      `\n${chalk.gray(`Total: ${apiKeys.length} API key(s), ${tokens?.length ?? "?"} API token(s)`)}`
     );
   } catch (error) {
     handleCommandError(error, options, spinner);
@@ -98,6 +151,8 @@ export async function apikeysCommand(projectId?: string, options: ApikeysOptions
 }
 
 interface CreateApiKeyOptions extends OutputOptions {
+  /** `--name`: the token's description. */
+  name?: string;
 }
 
 export async function createApiKeyCommand(projectId?: string, options: CreateApiKeyOptions = {}): Promise<void> {
@@ -109,63 +164,104 @@ export async function createApiKeyCommand(projectId?: string, options: CreateApi
       exitWithError("NOT_LOGGED_IN", "Not logged in", undefined, !!options.json);
     }
 
-    // Get wallet address from the first project's users (the owner)
-    spinner?.start("Resolving project and wallet...");
+    spinner?.start("Resolving project...");
     const projects = await listProjects(jwt);
 
     if (projects.length === 0) {
       exitWithError("NO_PROJECTS", "No projects found", undefined, !!options.json);
     }
 
-    // Default to the project signup saved.
+    // Default to the project login or signup saved.
     const savedProjectId = getProjectId();
     const id = projectId
       || (savedProjectId && projects.some(p => p.id === savedProjectId) ? savedProjectId : projects[0].id);
-    const project = projects.find(p => p.id === id);
 
-    if (!project) {
+    if (!projects.some(p => p.id === id)) {
       exitWithError("PROJECT_NOT_FOUND", `Project ${id} not found`, undefined, !!options.json);
     }
 
-    // Get wallet address from the project users (the owner)
-    const owner = project.users?.find(u => u.role === "Owner");
-    const walletAddress = owner?.id;
-
-    if (!walletAddress) {
-      exitWithError("API_ERROR", "Could not determine wallet address from project", undefined, !!options.json);
+    const description = options.name?.trim() || defaultTokenDescription();
+    if (spinner) spinner.text = "Creating API token...";
+    let token;
+    try {
+      token = await createApiToken(jwt, id, description);
+    } catch (error) {
+      // Answer the token API's refusals here: classified by status alone, its
+      // 401 and 403 would read as a bad API key, not the session or a permission.
+      const status = error instanceof HeliusHttpError ? error.status : undefined;
+      if (isKeyLimitError(error)) {
+        spinner?.stop();
+        exitWithError(
+          "API_ERROR",
+          "This project has reached its limit of API keys and tokens. Disable one at https://dashboard.helius.dev/api-keys, then try again.",
+          undefined,
+          !!options.json,
+        );
+      }
+      if (status === 401) {
+        spinner?.stop();
+        exitWithError("NOT_LOGGED_IN", "Your session has expired. Run `helius login`, then try again.", undefined, !!options.json);
+      }
+      if (status === 403) {
+        spinner?.stop();
+        exitWithError(
+          "API_ERROR",
+          "Your account is not allowed to create API tokens on this project. A project owner or admin can create one at https://dashboard.helius.dev/api-keys.",
+          undefined,
+          !!options.json,
+        );
+      }
+      throw error;
     }
+    spinner?.succeed("API token created");
 
-    if (spinner) spinner.text = "Creating API key...";
-    const apiKey = await createApiKey(jwt, id, walletAddress);
-    spinner?.succeed("API key created");
-
-    // Signup no longer creates a key, so save the first one.
-    const configured = !getApiKey();
-    if (configured) {
-      setApiKey(apiKey.keyId);
-      setSharedApiKey(apiKey.keyId);
+    // Signup never creates a key, so save the first one. The secret is shown
+    // below whatever happens here: it cannot be fetched again.
+    let configured = false;
+    let saveError: string | null = null;
+    if (!getApiKey()) {
+      try {
+        setApiKey(token.apiTokenSecret);
+        configured = true;
+      } catch (error) {
+        saveError = error instanceof Error ? error.message : String(error);
+      }
     }
 
     if (options.json) {
       outputJson({
         projectId: id,
-        keyId: apiKey.keyId,
-        keyName: apiKey.keyName,
+        tokenId: token.apiTokenID,
+        // `keyId` and `keyName` keep the shape a classic key had, for scripts that read them.
+        // `keyId` is the secret, as it is for a classic key.
+        keyId: token.apiTokenSecret,
+        keyName: token.apiTokenDescription,
         configured,
+        ...(saveError ? { saveError } : {}),
       });
       return;
     }
 
-    console.log(`\nKey ID: ${chalk.cyan(apiKey.keyId)}`);
-    if (apiKey.keyName) {
-      console.log(`Name:   ${apiKey.keyName}`);
-    }
+    console.log(`\nToken:  ${chalk.cyan(token.apiTokenSecret)}`);
+    console.log(`Name:   ${token.apiTokenDescription ?? description}`);
+    console.log(chalk.yellow("This is the only time the token is shown. Use it anywhere an API key goes."));
     if (configured) {
       console.log(chalk.green(`Saved to ${SHARED_CONFIG_PATH}`));
+    } else if (saveError) {
+      console.log(chalk.yellow(`Could not save it to ${SHARED_CONFIG_PATH} (${saveError}). Copy it now, then run \`helius config set-api-key <token>\`.`));
     } else {
-      console.log(chalk.gray("Existing key in config kept. Run `helius config set-api-key <key>` to switch."));
+      console.log(chalk.gray("Existing key in config kept. Run `helius config set-api-key <token>` to switch."));
     }
   } catch (error) {
     handleCommandError(error, options, spinner);
   }
+}
+
+/** The first and last four characters the API returns for a token, e.g. `hts_…a1B2`. */
+function tokenHint(token: ApiToken): string {
+  return `${token.apiTokenSecretFirstFour ?? ""}…${token.apiTokenSecretLastFour ?? ""}`;
+}
+
+function formatDate(value: string | number | undefined | null): string {
+  return value ? new Date(value).toLocaleDateString() : "N/A";
 }

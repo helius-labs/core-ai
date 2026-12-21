@@ -26,6 +26,7 @@ vi.mock("../lib/config.js", () => ({
   setPendingUpgrade: (...args: unknown[]) => mockSetPendingUpgrade(...args),
   updatePendingUpgrade: (...args: unknown[]) => mockUpdatePendingUpgrade(...args),
   clearPendingUpgrade: () => mockClearPendingUpgrade(),
+  selectProject: (projects: unknown[]) => projects[0],
   SHARED_CONFIG_PATH: "/tmp/test-config.json",
 }));
 

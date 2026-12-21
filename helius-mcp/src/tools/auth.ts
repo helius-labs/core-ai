@@ -5,8 +5,14 @@ import { loadKeypair } from 'helius-sdk/auth/loadKeypair';
 import { getAddress } from 'helius-sdk/auth/getAddress';
 import { listProjects } from 'helius-sdk/auth/listProjects';
 import { getProject } from 'helius-sdk/auth/getProject';
-import { createApiKey as sdkCreateApiKey } from 'helius-sdk/auth/createApiKey';
 import type { ApiKey, ProjectListItem } from 'helius-sdk/auth/types';
+import {
+  createApiToken,
+  defaultTokenDescription,
+  isKeyLimitError,
+  listApiTokens,
+  matchesToken,
+} from '../utils/api-tokens.js';
 import { getCheckoutPreview } from 'helius-sdk/auth/checkout';
 import { signup } from 'helius-sdk/auth/signup';
 import { signupAndPay } from 'helius-sdk/auth/signupAndPay';
@@ -21,6 +27,7 @@ import {
   setApiKey,
   clearApiKey,
   hasApiKey,
+  getConfiguredApiKey,
   setSessionSecretKey,
   setSessionWalletAddress,
   loadSignerOrFail,
@@ -41,6 +48,7 @@ import {
   clearSharedApiKey,
   setJwt,
   getJwt,
+  selectProject,
   SHARED_CONFIG_PATH,
   KEYPAIR_PATH,
   loadKeypairFromDisk,
@@ -48,6 +56,7 @@ import {
   keypairExistsOnDisk,
 } from '../utils/config.js';
 import { HELIUS_PLANS } from './plans.js';
+import { SIGNED_IN_NO_KEY_STEPS } from './shared.js';
 import { contextFromExtra } from '../utils/request-context.js';
 
 type SupportedPlan = 'agent' | 'developer' | 'business' | 'professional';
@@ -77,9 +86,15 @@ function renderConfiguredKey(apiKey: string, { withRpc = false } = {}): string {
   return lines.join('\n') + '\n';
 }
 
-/** Where the user finds the full key, without it passing through the chat. */
-function fullKeyLocation(): string {
-  return `The full key is saved in \`${SHARED_CONFIG_PATH}\` and shown at https://dashboard.helius.dev/api-keys. `
+/**
+ * Where the user finds the full key, without it passing through the chat. The
+ * dashboard shows a classic key again, but never a token's secret.
+ */
+function fullKeyLocation({ token = false } = {}): string {
+  const where = token
+    ? `The full token is saved in \`${SHARED_CONFIG_PATH}\`; the dashboard does not show it again. `
+    : `The full key is saved in \`${SHARED_CONFIG_PATH}\` and shown at https://dashboard.helius.dev/api-keys. `;
+  return where
     + 'Do not print it or ask the user to paste it here; code should read it from the `HELIUS_API_KEY` environment variable.';
 }
 
@@ -105,6 +120,61 @@ const renderPaymentLink = (
   `- **Memo:** \`${paymentLink.memo}\`\n` +
   `- **Plan:** ${paymentLink.planName}\n\n` +
   `After paying, call \`${resumeCmd}\` to confirm activation locally.`;
+
+/**
+ * The project has no classic API key. API tokens are not in that list, and a
+ * token's secret is returned only when it is created, so one made elsewhere
+ * cannot be configured from here.
+ */
+async function renderNoKeyOnProject(jwt: string, projectId: string): Promise<string> {
+  let tokens = 0;
+  try {
+    tokens = (await listApiTokens(jwt, projectId)).filter((t) => t.apiTokenVersion === 2).length;
+  } catch {
+    // Best-effort: fall through to the no-key guidance.
+  }
+  if (tokens === 0) {
+    return '**API key:** this project has none yet. Ask the user whether to create an API token; if they agree, call `createApiKey`.';
+  }
+  return (
+    `**API key:** none configured for these tools. This project has ${tokens} API token(s), but a token's secret is shown only once, when it is created, so these tools cannot read it.\n\n` +
+    'Ask the user to set the token they want from their own terminal with `npx helius-cli@latest config set-api-key <token>`, so it never passes through this chat. ' +
+    'If they no longer have it, ask whether to create a new token; if they agree, call `createApiKey`.'
+  );
+}
+
+/**
+ * The token API's refusals, answered here: the generic HTTP guidance would
+ * read the session's 401 as a bad API key and a 403 as a plan limit.
+ */
+function tokenCreationRefusal(err: unknown) {
+  const status = (err as { statusCode?: number } | null)?.statusCode;
+  if (isKeyLimitError(err)) {
+    return mcpError('This project has reached its limit of API keys and tokens, so no token was created.', {
+      type: 'API',
+      code: 'KEY_LIMIT_REACHED',
+      retryable: false,
+      recovery: 'The user can disable a key or token at https://dashboard.helius.dev/api-keys, or set an existing one from their terminal with `helius config set-api-key <key>`.',
+    });
+  }
+  if (status === 401) {
+    return mcpError('The Helius session has expired, so no token was created.', {
+      type: 'AUTH',
+      code: 'SESSION_EXPIRED',
+      retryable: false,
+      recovery: 'Have the user run `npx helius-cli@latest login` in their terminal. It signs in again and sets up a key or token for these tools.',
+    });
+  }
+  if (status === 403) {
+    return mcpError('This account is not allowed to create API tokens on this project. This is a project permission, not a plan limit.', {
+      type: 'AUTH',
+      code: 'FORBIDDEN',
+      retryable: false,
+      recovery: 'A project owner or admin can create a token at https://dashboard.helius.dev/api-keys; the user can then set it from their terminal with `helius config set-api-key <key>`.',
+    });
+  }
+  return null;
+}
 
 /** No project on this session. Shared by getAccountStatus and previewUpgrade. */
 function noProjectError() {
@@ -181,10 +251,9 @@ export function registerAuthTools(registry: ActionRegistry) {
       if (jwt && !readOnly) {
         lines.push(
           '',
-          'Your account session is configured, but no API key is set for these tools.',
+          'You\'re signed in to Helius, but no API key is set for these tools.',
           '',
-          '- If your project already has a key: call `setHeliusApiKey` with it (list keys with `helius apikeys`).',
-          '- Otherwise ask the user whether to create one now; if they agree, call `createApiKey`.',
+          SIGNED_IN_NO_KEY_STEPS,
           '- If a signup is still awaiting payment, have the user pay, then call `signup` with `mode: "resume"` first.',
         );
         return mcpText(lines.join('\n'));
@@ -228,7 +297,7 @@ export function registerAuthTools(registry: ActionRegistry) {
         'npx helius-cli@latest login',
         '```',
         '',
-        'This opens your default browser to authenticate via OAuth/PKCE and writes a session token to `~/.helius/config.json`. This MCP picks it up automatically — no further setup. Then call `setHeliusApiKey` with one of your keys (visible via `helius apikeys`), or just call `getAccountStatus` to confirm the session.',
+        'This opens your default browser to sign in, lets the user pick a project, and saves a session and an API key or token for that project to `~/.helius/config.json`. This MCP reads that file on every call, so all tools work right after, with no restart. Call `getAccountStatus` to confirm.',
         '',
         '## Path C — Create a new account via crypto checkout',
         '',
@@ -371,7 +440,7 @@ export function registerAuthTools(registry: ActionRegistry) {
             lastName,
             couponCode,
           });
-          return renderSignupAndPayResult(result);
+          return await renderSignupAndPayResult(result);
         }
 
         // mode === "link" (default)
@@ -386,18 +455,7 @@ export function registerAuthTools(registry: ActionRegistry) {
         });
 
         if (result.kind === 'already_subscribed') {
-          const { apiKey } = result;
-          if (!apiKey) return renderSignupAndPayResult(result);
-          setApiKey(apiKey);
-          setSharedApiKey(apiKey);
-          setJwt(result.jwt);
-          return mcpText(
-            `**Helius Account Found**\n\n` +
-              `You already have a Helius account on this plan. No payment was needed.\n\n` +
-              `- **Project ID:** \`${result.projectId}\`\n` +
-              renderConfiguredKey(apiKey, { withRpc: true }) + '\n' +
-              `API key configured for this session. ${fullKeyLocation()}`,
-          );
+          return await renderSignupAndPayResult(result, { withRpc: true });
         }
 
         if (result.kind === 'upgrade_required') {
@@ -472,7 +530,7 @@ export function registerAuthTools(registry: ActionRegistry) {
           return noProjectError();
         }
 
-        const projectId = projects[0].id;
+        const projectId = selectProject(projects).id;
         const details = await getProject(jwt, projectId, MCP_USER_AGENT);
 
         const planKey = details.subscriptionPlanDetails?.currentPlan ?? 'unknown';
@@ -491,7 +549,7 @@ export function registerAuthTools(registry: ActionRegistry) {
           if (readOnly) {
             lines.push('', `**API key:** none configured. ${READ_ONLY_GUIDANCE.apiKey}`);
           } else if (projectKeys.length === 0) {
-            lines.push('', '**API key:** this project has none yet. Ask the user whether to create one; if they agree, call `createApiKey`.');
+            lines.push('', await renderNoKeyOnProject(jwt, projectId));
           } else if (isSharedCredentialMode()) {
             // Never print a host's keys to callers of a shared deployment.
             lines.push('', '**API key:** none configured for these tools.');
@@ -566,12 +624,12 @@ export function registerAuthTools(registry: ActionRegistry) {
 
   registry.registerAction(
     'createApiKey',
-    'Create an API key on your Helius project and configure it for this session. New projects start with no API key, so call this after `signup` finishes without one, once the user agrees. Requires a JWT session (from `signup` or `helius login`). Each call creates another key; if the project already has one, prefer `setHeliusApiKey`.',
+    'Create an API token on your Helius project and configure it for this session. A token works anywhere an API key does. New projects start with no API key, so call this after `signup` finishes without one, or when a session exists but no key is configured, once the user agrees. Requires a JWT session (from `signup` or `helius login`). Refuses when a key for the project is already configured. A saved key from another project is replaced and kept as `previousApiKey` in the config file.',
     {
       projectId: z
         .string()
         .optional()
-        .describe('Project to create the key on. Defaults to your first project.'),
+        .describe('Project to create the token on. Defaults to the project `helius login` saved, else your first.'),
     },
     async ({ projectId }, extra) => {
       // Refuse before creating a key that setApiKey() would then fail to save.
@@ -599,7 +657,7 @@ export function registerAuthTools(registry: ActionRegistry) {
             recovery: 'Call `signup` with `mode: "resume"` after payment, or `signup` with email, firstName, and lastName to create an account.',
           });
         }
-        const project = projectId ? projects.find((p) => p.id === projectId) : projects[0];
+        const project = projectId ? projects.find((p) => p.id === projectId) : selectProject(projects);
         if (!project) {
           return mcpError(`Project \`${projectId}\` not found on this account.`, {
             type: 'VALIDATION',
@@ -609,25 +667,53 @@ export function registerAuthTools(registry: ActionRegistry) {
           });
         }
 
-        // Keys are bound to the project owner's wallet.
-        const walletAddress = project.users?.find((u) => u.role === 'Owner')?.id;
-        if (!walletAddress) {
-          return mcpError('Could not determine the project owner\'s wallet.', {
-            type: 'API',
-            code: 'OPERATION_FAILED',
-            retryable: false,
-            recovery: 'Create a key in the dashboard at https://dashboard.helius.dev, then call `setHeliusApiKey`.',
-          });
+        // Each token uses one of the project's key slots, and its secret is
+        // shown only now. Don't make one when a key for this project is set.
+        const existing = getConfiguredApiKey() ?? process.env.HELIUS_API_KEY ?? null;
+        if (existing && (await keyIsOnProject(jwt, project.id, existing)) !== false) {
+          return mcpError(
+            `A key for this project is already configured (\`${maskKeyId(existing)}\`), so no token was created. Helius tools are ready to use.`,
+            {
+              type: 'VALIDATION',
+              code: 'KEY_ALREADY_CONFIGURED',
+              retryable: false,
+              recovery: 'Use the configured key. If the user wants another token, have them run `npx helius-cli@latest apikeys create` in their terminal, which shows its secret there.',
+            },
+          );
         }
 
-        const key = await sdkCreateApiKey(jwt, project.id, walletAddress, MCP_USER_AGENT);
-        setApiKey(key.keyId);
-        setSharedApiKey(key.keyId);
+        let token;
+        try {
+          token = await createApiToken(jwt, project.id, defaultTokenDescription());
+        } catch (err) {
+          const refusal = tokenCreationRefusal(err);
+          if (refusal) return refusal;
+          throw err;
+        }
+        setApiKey(token.apiTokenSecret);
+        // The session already uses the token; a failed write must not report the creation as failed.
+        let saved = true;
+        try {
+          setSharedApiKey(token.apiTokenSecret);
+        } catch {
+          saved = false;
+        }
+        const where = saved
+          ? fullKeyLocation({ token: true })
+          : `It could not be saved to \`${SHARED_CONFIG_PATH}\`, so it works only until this server restarts, and its secret cannot be shown again. `
+            + 'For a lasting setup, have the user run `npx helius-cli@latest login` in their terminal, and disable this token at https://dashboard.helius.dev/api-keys.';
+        const replaced = existing && existing !== process.env.HELIUS_API_KEY
+          ? `It replaces the saved key \`${maskKeyId(existing)}\`, which is not on this project${saved ? `; that key is kept as \`previousApiKey\` in \`${SHARED_CONFIG_PATH}\`` : ''}. `
+          : '';
+        const envNote = process.env.HELIUS_API_KEY
+          ? 'The `HELIUS_API_KEY` environment variable takes precedence again after a restart; update it to keep using this token. '
+          : '';
         return mcpText(
-          `**API key created**\n\n` +
+          `**API token created**\n\n` +
             `- **Project ID:** \`${project.id}\`\n` +
-            renderConfiguredKey(key.keyId, { withRpc: true }) + '\n' +
-            `API key configured for this session. All Helius tools are ready to use. ${fullKeyLocation()}`,
+            `- **Name:** ${token.apiTokenDescription ?? defaultTokenDescription()}\n` +
+            renderConfiguredKey(token.apiTokenSecret, { withRpc: true }) + '\n' +
+            `API token configured for this session; it works anywhere an API key does. All Helius tools are ready to use. ${replaced}${envNote}${where}`,
         );
       } catch (err) {
         return handleToolError(err, 'Error creating API key');
@@ -670,7 +756,7 @@ export function registerAuthTools(registry: ActionRegistry) {
           return noProjectError();
         }
 
-        const projectId = projects[0].id;
+        const projectId = selectProject(projects).id;
         const projectDetails = await getProject(jwt, projectId, MCP_USER_AGENT);
         const currentPlan = projectDetails.subscriptionPlanDetails?.currentPlan || 'unknown';
 
@@ -738,7 +824,7 @@ export function registerAuthTools(registry: ActionRegistry) {
             recovery: 'Call `signup` with email, firstName, and lastName.',
           });
         }
-        const projectId = projects[0].id;
+        const projectId = selectProject(projects).id;
 
         if (mode === 'autopay') {
           let signerData: { secretKey: Uint8Array; walletAddress: string };
@@ -815,12 +901,12 @@ export function registerAuthTools(registry: ActionRegistry) {
             recovery: 'Call `signup` with email, firstName, and lastName.',
           });
         }
-        const projectId = projects[0].id;
+        const projectId = selectProject(projects).id;
 
         // Pre-flight plan check. SDK will reject non-Agent plans, but its
         // error path surfaces as a generic SDK_ERROR; intercepting here gives
         // the agent a clean, structured error with the correct semantics.
-        const projectPlan = projects[0].subscription?.plan;
+        const projectPlan = projects.find((p) => p.id === projectId)?.subscription?.plan;
         const normalizedPlan = projectPlan?.replace(/_v\d+$/, '');
         if (normalizedPlan && normalizedPlan !== 'agent') {
           return mcpError(
@@ -933,21 +1019,58 @@ async function handleResumeSignup() {
       'Payment not yet provisioned on the backend. The webhook may still be processing — try again in a moment.',
     );
   }
-  const projectId = projects[0].id;
+  const projectId = selectProject(projects).id;
   const details = await getProject(jwt, projectId, MCP_USER_AGENT);
-  const apiKey = details.apiKeys?.[0]?.keyId;
-  if (!apiKey) {
-    clearSavedApiKey();
-    return mcpText(`**Signup complete!**\n\n${renderProjectWithoutKey(projectId)}`);
-  }
-  setApiKey(apiKey);
-  setSharedApiKey(apiKey);
-  return mcpText(
-    `**Signup complete!**\n\n` +
+  const projectKey = details.apiKeys?.[0]?.keyId ?? null;
+  return mcpText(`**Signup complete!**\n\n${await configureSignupKey(jwt, projectId, projectKey)}`);
+}
+
+/**
+ * Configure a key for the project signup finished on, and describe it.
+ *
+ * A saved key that is on the project stays, even when the project has a
+ * classic key of its own: it may be an API token whose secret exists only in
+ * local config. One that cannot be checked stays too. A key shown to be from
+ * another account gives way to the project's key, or is cleared when there is
+ * none, so tools stop billing that account.
+ */
+async function configureSignupKey(
+  jwt: string,
+  projectId: string,
+  projectKey: string | null,
+  { withRpc = false } = {},
+): Promise<string> {
+  const saved = getConfiguredApiKey();
+  if (saved && (await keyIsOnProject(jwt, projectId, saved)) !== false) {
+    return (
       `- **Project ID:** \`${projectId}\`\n` +
-      renderConfiguredKey(apiKey) + '\n' +
-      `API key configured for this session. All Helius tools are ready to use. ${fullKeyLocation()}`,
+      renderConfiguredKey(saved, { withRpc }) + '\n' +
+      `Your saved key is on this project, so it stays configured. All Helius tools are ready to use. ` +
+      fullKeyLocation({ token: saved.startsWith('hts_') })
+    );
+  }
+  if (!projectKey) {
+    if (saved) clearSavedApiKey();
+    return renderProjectWithoutKey(projectId);
+  }
+  setApiKey(projectKey);
+  setSharedApiKey(projectKey);
+  return (
+    `- **Project ID:** \`${projectId}\`\n` +
+    renderConfiguredKey(projectKey, { withRpc }) + '\n' +
+    `API key configured for this session. All Helius tools are ready to use. ${fullKeyLocation()}`
   );
+}
+
+/** Whether `key` is one of the project's keys or tokens; undefined when that cannot be read. */
+async function keyIsOnProject(jwt: string, projectId: string, key: string): Promise<boolean | undefined> {
+  try {
+    const details = await getProject(jwt, projectId, MCP_USER_AGENT);
+    if (details.apiKeys?.some((k) => k.keyId === key)) return true;
+    return matchesToken(key, await listApiTokens(jwt, projectId));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Drops a key from another account, so tools don't keep billing it. */
@@ -969,46 +1092,22 @@ function renderProjectWithoutKey(projectId: string): string {
 type SignupAndPayResult = import('helius-sdk/auth/types').SignupAndPayResult;
 
 // Signup never creates an API key (helius-sdk 4.0.0+), so a project can come back without one.
-function renderSignupWithoutKey(
-  result: Extract<SignupAndPayResult, { kind: 'completed' | 'already_subscribed' }>,
-): { content: { type: 'text'; text: string }[] } {
-  clearSavedApiKey();
-  setJwt(result.jwt);
-  const heading = result.kind === 'completed'
-    ? '**Helius Account Created**'
-    : '**Helius Account Found**\n\nYou already have a Helius account on this plan. No payment was needed.';
-  const tx = result.kind === 'completed' && result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '';
-  return mcpText(`${heading}\n\n${tx}${renderProjectWithoutKey(result.projectId)}`);
-}
-
-function renderSignupAndPayResult(result: SignupAndPayResult): { content: { type: 'text'; text: string }[] } {
+async function renderSignupAndPayResult(
+  result: SignupAndPayResult,
+  { withRpc = result.kind === 'completed' } = {},
+): Promise<{ content: { type: 'text'; text: string }[] }> {
   switch (result.kind) {
     case 'completed': {
-      const { apiKey } = result;
-      if (!apiKey) return renderSignupWithoutKey(result);
-      setApiKey(apiKey);
-      setSharedApiKey(apiKey);
       setJwt(result.jwt);
-      return mcpText(
-        `**Helius Account Created**\n\n` +
-          `- **Project ID:** \`${result.projectId}\`\n` +
-          renderConfiguredKey(apiKey, { withRpc: true }) +
-          (result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '') +
-          `\nAPI key configured for this session. ${fullKeyLocation()}`,
-      );
+      const tx = result.txSignature ? `- **Payment TX:** \`${result.txSignature}\`\n` : '';
+      const key = await configureSignupKey(result.jwt, result.projectId, result.apiKey, { withRpc });
+      return mcpText(`**Helius Account Created**\n\n${tx}${key}`);
     }
     case 'already_subscribed': {
-      const { apiKey } = result;
-      if (!apiKey) return renderSignupWithoutKey(result);
-      setApiKey(apiKey);
-      setSharedApiKey(apiKey);
       setJwt(result.jwt);
+      const key = await configureSignupKey(result.jwt, result.projectId, result.apiKey, { withRpc });
       return mcpText(
-        `**Helius Account Found**\n\n` +
-          `You already have a Helius account on this plan. No payment was needed.\n\n` +
-          `- **Project ID:** \`${result.projectId}\`\n` +
-          renderConfiguredKey(apiKey) +
-          `\nAPI key configured for this session. ${fullKeyLocation()}`,
+        `**Helius Account Found**\n\nYou already have a Helius account on this plan. No payment was needed.\n\n${key}`,
       );
     }
     case 'upgrade_required':

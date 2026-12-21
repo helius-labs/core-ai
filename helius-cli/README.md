@@ -25,7 +25,15 @@ pnpm add -g helius-cli
 
 ### Existing Helius users
 
-If you already have an API key, just set it:
+Sign in through the browser:
+
+```bash
+helius login
+```
+
+Login lets you choose a project, then sets up a credential for it: it keeps a saved key that is on the project, saves one the project already has, or creates an API token named after this machine. The key or token is saved to `~/.helius/config.json`, where the Helius MCP reads it too, so both work with no further setup. Pass `--project <id>` to choose the project, or `--no-api-token` to skip the credential.
+
+If you already have an API key or token, you can set it instead:
 
 ```bash
 helius config set-api-key <your-api-key>
@@ -35,7 +43,7 @@ Get your key from [dashboard.helius.dev](https://dashboard.helius.dev).
 
 ### New users — create an account
 
-The default flow returns a hosted-checkout link. Open it in a browser, pay USDC, then resume the CLI to finish signup. New projects start with no API key, so create your first one with `helius apikeys create`.
+The default flow returns a hosted-checkout link. Open it in a browser, pay USDC, then resume the CLI to finish signup. New projects start with no API key, so create your first one with `helius apikeys create`, which creates an API token.
 
 ```bash
 # 1. Generate a keypair (auto-runs on first signup if missing)
@@ -47,7 +55,7 @@ helius signup --email you@example.com --first-name Jane --last-name Doe
 # 3. Open the URL in a browser, pay USDC. Then back in the terminal:
 helius signup --resume
 
-# 4. Create your first API key
+# 4. Create your first API token (it works anywhere an API key does)
 helius apikeys create
 
 # 5. Start querying
@@ -103,13 +111,13 @@ helius config clear               # Reset config
 |---|---|
 | `helius keygen` | Generate a new Solana keypair |
 | `helius signup` | Create a Helius account via crypto checkout (default: agent $10 one-time; `--pay` for autopay, `--resume` to finish) |
-| `helius login` | Authenticate with an existing wallet |
+| `helius login` | Sign in through the browser, choose a project, and save an API key or token for it |
 | `helius upgrade --plan <name>` | Upgrade to a paid plan |
 | `helius pay <payment-intent-id>` | Pay a renewal or pending payment intent |
 | `helius projects` | List all projects |
 | `helius project [id]` | Get project details |
-| `helius apikeys [project-id]` | List API keys |
-| `helius apikeys create [project-id]` | Create a new API key |
+| `helius apikeys [project-id]` | List the project's API keys and tokens (tokens by their first and last four characters) |
+| `helius apikeys create [project-id]` | Create an API token (`--name` to label it) |
 | `helius usage [project-id]` | Show credits usage |
 | `helius status` | Show account status: plan, credits, billing cycle |
 | `helius plans` | List available Helius plans and pricing |

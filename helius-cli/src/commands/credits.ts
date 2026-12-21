@@ -19,6 +19,7 @@ import {
   setPendingCredits,
   updatePendingCredits,
   clearPendingCredits,
+  selectProject,
   type PendingCredits,
 } from "../lib/config.js";
 import { keypairExists } from "./keygen.js";
@@ -122,7 +123,7 @@ export async function creditsCommand(options: CreditsOptions): Promise<void> {
     if (projects.length === 0) {
       exitWithError("NO_PROJECTS", "No projects found.", undefined, !!options.json);
     }
-    const project = projects[0];
+    const project = selectProject(projects);
     spinner?.succeed(`Project: ${project.id}`);
 
     spinner?.start("Creating credits payment intent...");

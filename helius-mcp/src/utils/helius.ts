@@ -5,11 +5,15 @@ import { getSharedApiKey } from './config.js';
 import { wrapClientWithResilience, withResilience, READ_TIMEOUT_MS } from './resilience.js';
 import { registerSecret, API_KEY_PLACEHOLDER } from './redact.js';
 import { isReadOnlySurface, isSharedCredentialMode } from './runtime.js';
+import { NoApiKeyError } from './errors.js';
 import type { RequestContext } from './request-context.js';
 
 let sessionApiKey: string | null = null;
 let sessionNetwork: 'mainnet-beta' | 'devnet' = 'mainnet-beta';
 let heliusClient: HeliusClient | null = null;
+/** What `heliusClient` was built with. */
+let heliusClientKey: string | null = null;
+let heliusClientNetwork: 'mainnet' | 'devnet' | null = null;
 
 // Session keypair storage for auth flow
 let sessionSecretKey: Uint8Array | null = null;
@@ -79,13 +83,21 @@ export function getApiKey(ctx?: RequestContext | null): string {
 
   const apiKey = sessionApiKey || process.env.HELIUS_API_KEY || getSharedApiKey();
   if (!apiKey) {
-    throw new Error(isReadOnlySurface()
+    throw new NoApiKeyError(isReadOnlySurface()
       ? 'NO_API_KEY: Set the HELIUS_API_KEY environment variable for this MCP server and restart it'
       : 'NO_API_KEY: Set HELIUS_API_KEY environment variable or use setHeliusApiKey tool');
   }
   // Register wherever the key came from so the output scrubber can catch it.
   registerSecret(apiKey);
   return apiKey;
+}
+
+/**
+ * The key this process set or loaded from the shared config, not counting
+ * `HELIUS_API_KEY`, which these tools never change. Null when there is none.
+ */
+export function getConfiguredApiKey(): string | null {
+  return sessionApiKey || getSharedApiKey() || null;
 }
 
 export function hasApiKey(ctx?: RequestContext | null): boolean {
@@ -109,15 +121,20 @@ export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {
     );
   }
 
-  if (!heliusClient) {
-    const apiKey = getApiKey();
+  // The key can change under a cached client: `helius login` in a terminal
+  // rewrites the shared config this process reads. Rebuild when it does.
+  const apiKey = getApiKey();
+  const network = getNetwork() === 'devnet' ? 'devnet' : 'mainnet';
+  if (!heliusClient || heliusClientKey !== apiKey || heliusClientNetwork !== network) {
     // Wrap so idempotent reads get a timeout + retry-with-backoff; writes,
     // sends, and streaming pass through untouched. See utils/resilience.ts.
     heliusClient = wrapClientWithResilience(createHelius({
       apiKey,
-      network: getNetwork() === 'devnet' ? 'devnet' : 'mainnet',
+      network,
       userAgent: MCP_USER_AGENT,
     }));
+    heliusClientKey = apiKey;
+    heliusClientNetwork = network;
   }
   return heliusClient;
 }

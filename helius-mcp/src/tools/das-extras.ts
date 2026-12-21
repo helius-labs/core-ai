@@ -15,7 +15,7 @@ export function registerDasExtraTools(registry: ActionRegistry) {
     },
     async ({ id }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const proof = await helius.getAssetProof({ id });
@@ -38,7 +38,7 @@ export function registerDasExtraTools(registry: ActionRegistry) {
     },
     async ({ ids }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         if (ids.length > 1000) {
           return mcpError(
@@ -69,7 +69,7 @@ export function registerDasExtraTools(registry: ActionRegistry) {
     },
     async ({ id, page, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.getSignaturesForAsset({ id, page, limit });
@@ -103,7 +103,7 @@ export function registerDasExtraTools(registry: ActionRegistry) {
     },
     async ({ mint, page, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.getNftEditions({ mint, page, limit });

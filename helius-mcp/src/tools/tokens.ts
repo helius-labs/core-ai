@@ -15,7 +15,7 @@ export function registerTokenTools(registry: ActionRegistry) {
     },
     async ({ mint }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       // Use getTokenAccounts to find top holders

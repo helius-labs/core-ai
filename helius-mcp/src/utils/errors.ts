@@ -3,6 +3,19 @@
 import type { ContinuationHint } from '../results/types.js';
 import { redactSecrets } from './redact.js';
 import { isReadOnlySurface } from './runtime.js';
+import { noApiKeyResponse } from '../tools/shared.js';
+
+/**
+ * Thrown by `getApiKey()` when this process has no key. `handleToolError`
+ * answers it with the same guidance as `noApiKeyResponse`, which tells a
+ * signed-in user how to get a key instead of sending them to sign up again.
+ */
+export class NoApiKeyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NoApiKeyError';
+  }
+}
 
 type McpToolResponse = {
   content: [{ type: 'text'; text: string }];
@@ -175,6 +188,7 @@ export function handleToolError(
   fallbackPrefix: string,
   handlers?: ErrorHandler[]
 ): McpToolResponse {
+  if (err instanceof NoApiKeyError) return noApiKeyResponse();
   const msg = getErrorMessage(err);
   if (handlers) {
     for (const handler of handlers) {

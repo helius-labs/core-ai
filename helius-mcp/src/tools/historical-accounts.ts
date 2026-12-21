@@ -209,7 +209,7 @@ export function registerHistoricalAccountTools(registry: ActionRegistry) {
     },
     async ({ address, slot, transactionIndex, encoding, dataSlice, commitment }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (getNetwork(ctx) === 'devnet') return devnetError();
 
       const position = { slot, transactionIndex };
@@ -293,7 +293,7 @@ export function registerHistoricalAccountTools(registry: ActionRegistry) {
     },
     async ({ address, slot, transactionIndex, mint, programId, limit, paginationToken, paginationKey, encoding, dataSlice, commitment }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (getNetwork(ctx) === 'devnet') return devnetError();
 
       const position = { slot, transactionIndex };

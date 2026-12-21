@@ -250,7 +250,8 @@ Or install directly from source:
 The plugin auto-starts the MCP server, but you still need a Helius API key. On first use, Claude will guide you through one of these paths:
 
 - **Existing key**: Use the `setHeliusApiKey` tool with your key from https://dashboard.helius.dev
-- **New account**: `generateKeypair` → `signup` with `mode: "link"` (browser pay) or `mode: "autopay"` (pay USDC from local keypair) → after browser payment, `signup` with `mode: "resume"` → `createApiKey` (new projects start with no API key)
+- **Existing account**: `npx helius-cli@latest login` signs in through the browser, chooses a project, and saves a key or API token that the MCP reads automatically
+- **New account**: `generateKeypair` → `signup` with `mode: "link"` (browser pay) or `mode: "autopay"` (pay USDC from local keypair) → after browser payment, `signup` with `mode: "resume"` → `createApiKey` (new projects start with no API key; it creates an API token)
 - **CLI**: `npx helius-cli@latest keygen` → `npx helius-cli@latest signup --plan agent` (link) → user pays in browser → `npx helius-cli@latest signup --resume` (or `--pay` to autopay) → `npx helius-cli@latest apikeys create`
 
 ### Local Testing

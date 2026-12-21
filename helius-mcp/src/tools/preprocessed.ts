@@ -22,7 +22,7 @@ export function registerPreprocessedTools(registry: ActionRegistry) {
     },
     async (params, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       if (!params.accountInclude?.length && !params.accountRequired?.length) {
         return mcpError(`**${SUBSCRIBE_TITLE}**\n\n\`accountInclude\` and \`accountRequired\` must name at least one account between them: there is no unfiltered stream.`, {

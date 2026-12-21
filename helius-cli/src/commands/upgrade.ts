@@ -19,6 +19,7 @@ import {
   setPendingUpgrade,
   updatePendingUpgrade,
   clearPendingUpgrade,
+  selectProject,
   type PendingUpgrade,
 } from "../lib/config.js";
 import { keypairExists } from "./keygen.js";
@@ -147,7 +148,7 @@ export async function upgradeCommand(options: UpgradeOptions): Promise<void> {
     if (projects.length === 0) {
       exitWithError("NO_PROJECTS", "No projects found for this wallet.", undefined, !!options.json);
     }
-    const project = projects[0];
+    const project = selectProject(projects);
     spinner?.succeed(`Project: ${project.id}`);
 
     const period = (options.period as "monthly" | "yearly") || "monthly";

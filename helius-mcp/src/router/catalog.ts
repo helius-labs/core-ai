@@ -353,7 +353,8 @@ catalog.purchaseCredits = makeEntry('purchaseCredits', {
   handleEligibility: false,
 });
 
-// Destructive: it replaces the key saved in local config.
+// Destructive: it can replace the key saved in local config (one from another
+// project, which it keeps as `previousApiKey`).
 catalog.createApiKey = makeEntry('createApiKey', {
   authRequirement: 'jwt',
   capabilityGate: gate('agent', 'API key creation'),

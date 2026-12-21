@@ -30,7 +30,7 @@ export function registerStakingTools(registry: ActionRegistry) {
     },
     async ({ amount, owsWallet }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const resolved = await resolveOwsOrKeypairSigner(owsWallet, ctx);
@@ -99,7 +99,7 @@ export function registerStakingTools(registry: ActionRegistry) {
     },
     async ({ stakeAccount: stakeAccountAddress, owsWallet }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const resolved = await resolveOwsOrKeypairSigner(owsWallet, ctx);
@@ -166,7 +166,7 @@ export function registerStakingTools(registry: ActionRegistry) {
     },
     async ({ stakeAccount: stakeAccountAddress, destination, amount, owsWallet }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const resolved = await resolveOwsOrKeypairSigner(owsWallet, ctx);
@@ -250,7 +250,7 @@ export function registerStakingTools(registry: ActionRegistry) {
     },
     async ({ wallet }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         // Resolve wallet address
@@ -347,7 +347,7 @@ export function registerStakingTools(registry: ActionRegistry) {
     },
     async ({ stakeAccount: stakeAccountAddress, includeRentExempt }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         if (!isValidAddressFormat(stakeAccountAddress)) {

@@ -243,10 +243,19 @@ program
   .description("Authenticate with your Helius account in the browser (OAuth/PKCE)")
   .option("--json", "Output in JSON format")
   .option("--no-browser", "Print URL instead of opening the browser")
+  .option("--project <id>", "Project to use (default: the only or saved one, else you are asked)")
+  .option("--no-api-token", "Do not set up an API key or token")
   .addHelpText('after', `
+After signing in, login chooses your project and makes sure the CLI has a
+credential for it: it keeps a saved key that is on the project, saves one the
+project already has, or creates an API token named after this machine. The key
+or token is saved to ~/.helius/config.json, where the Helius MCP reads it too.
+
 Examples:
   $ helius login
+  $ helius login --project 1a2b3c4d-...
   $ helius login --no-browser
+  $ helius login --no-api-token
   $ helius login --json
 
 Wallet-based account creation continues to work via \`helius signup\`.`)
@@ -299,19 +308,25 @@ Examples:
 
 const apikeysCmd = program
   .command("apikeys [project-id]")
-  .description("List all API keys for project (or use 'apikeys create')")
+  .description("List the project's API keys and tokens (or use 'apikeys create')")
   .option("--json", "Output in JSON format");
 
 apikeysCmd
   .command("create [project-id]")
-  .description("Create new API key for project")
+  .description("Create an API token for the project")
+  .option("--name <name>", "Token description (default: \"Helius CLI (<hostname>)\")")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
+Creates an API token, which works anywhere an API key does. Its secret is shown
+once. If no key is saved yet, the token is saved to ~/.helius/config.json.
+
 Examples:
   $ helius apikeys create
+  $ helius apikeys create --name "CI"
   $ helius apikeys create proj_abc123 --json`)
   .action(function(this: any, projectId: string) {
-    createApiKeyCommand(projectId, { json: this.opts().json || process.argv.includes("--json") });
+    const o = this.opts();
+    createApiKeyCommand(projectId, { name: o.name, json: o.json || process.argv.includes("--json") });
   });
 
 apikeysCmd.action(apikeysCommand);

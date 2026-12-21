@@ -26,7 +26,7 @@ export function registerEnhancedWebSocketTools(registry: ActionRegistry) {
     },
     async (params, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       let err;
       err = validateEnum(params.commitment, ['processed', 'confirmed', 'finalized'], 'Transaction Subscribe Error', 'commitment');
       if (err) return err;
@@ -137,7 +137,7 @@ export function registerEnhancedWebSocketTools(registry: ActionRegistry) {
     },
     async ({ account, encoding, commitment }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       let err;
       err = validateEnum(encoding, ['base58', 'base64', 'base64+zstd', 'jsonParsed'], 'Account Subscribe Error', 'encoding');
       if (err) return err;

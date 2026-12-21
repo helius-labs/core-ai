@@ -4,7 +4,7 @@ import { fetchDoc, extractSections } from '../utils/docs.js';
 import { mcpText, mcpError } from '../utils/errors.js';
 import type { ErrorMeta } from '../utils/errors.js';
 import { hasApiKey } from '../utils/helius.js';
-import { getJwt } from '../utils/config.js';
+import { getJwt, selectProject } from '../utils/config.js';
 import { listProjects } from 'helius-sdk/auth/listProjects';
 import { getProject } from 'helius-sdk/auth/getProject';
 import { MCP_USER_AGENT } from '../http.js';
@@ -83,7 +83,7 @@ export async function detectCurrentPlan(): Promise<string | undefined> {
   try {
     const projects = await listProjects(jwt, MCP_USER_AGENT);
     if (projects.length > 0) {
-      const details = await getProject(jwt, projects[0].id, MCP_USER_AGENT);
+      const details = await getProject(jwt, selectProject(projects).id, MCP_USER_AGENT);
       const normalized = normalizePlanKey(details.subscriptionPlanDetails?.currentPlan);
       if (normalized && normalized in HELIUS_PLANS) return normalized;
     }
@@ -247,7 +247,7 @@ export function registerPlanTools(registry: ActionRegistry) {
             : 'No projects found. Call `signup` with email, firstName, and lastName to create an account first.');
         }
 
-        const projectId = projects[0].id;
+        const projectId = selectProject(projects).id;
         const details = await getProject(jwt, projectId, MCP_USER_AGENT);
 
         const planKey = normalizePlanKey(details.subscriptionPlanDetails?.currentPlan) ?? 'unknown';

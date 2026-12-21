@@ -40,7 +40,7 @@ export function registerTransferTools(registry: ActionRegistry) {
     },
     async ({ recipientAddress, amount, sendMax, owsWallet }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         // Load signer — OWS wallet or local keypair
@@ -166,7 +166,7 @@ export function registerTransferTools(registry: ActionRegistry) {
     },
     async ({ recipientAddress, mintAddress, amount, sendMax, owsWallet }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         // Load signer — OWS wallet or local keypair

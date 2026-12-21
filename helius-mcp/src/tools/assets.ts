@@ -18,7 +18,7 @@ export function registerAssetTools(registry: ActionRegistry) {
     },
     async ({ address, limit, page }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
       let response;
       try {
@@ -96,7 +96,7 @@ export function registerAssetTools(registry: ActionRegistry) {
     },
     async ({ id, ids }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       // Validate: must provide exactly one of id or ids
@@ -287,7 +287,7 @@ export function registerAssetTools(registry: ActionRegistry) {
     },
     async ({ ownerAddress, creatorAddress, authorityAddress, onlyVerified, name, compressed, burnt, frozen, page, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       type AssetItem = {
@@ -422,7 +422,7 @@ export function registerAssetTools(registry: ActionRegistry) {
     },
     async ({ groupKey, groupValue, page, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       let response;
