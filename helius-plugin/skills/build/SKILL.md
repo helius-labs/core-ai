@@ -82,7 +82,9 @@ Enhanced WebSockets (Developer+) for most needs; Laserstream gRPC (Business+ mai
 ### Account & Token Data
 **APIs**: Standard RPC (`getBalance`, `getAccountInfo`, `getBlock`), Token API (`getTokenBalances`, `getTokenAccounts`, `getTokenHolders`), Historical account state (`getHistoricalAccountInfo`, `getHistoricalTokenAccountsByOwner`, beta)
 **MCP tools** (if available): `getBalance`, `getTokenBalances`, `getAccountInfo`, `getTokenAccounts`, `getProgramAccounts`, `getTokenHolders`, `getBlock`, `getNetworkStatus`, `getHistoricalAccountInfo`, `getHistoricalTokenAccountsByOwner`
-**When**: balance checks, account inspection, token holder distributions, block/network queries, an account or a wallet's token accounts as they were at a past slot or right after a specific transaction (beta: mainnet, Business plan or higher, 0 credits, slot 444959999 onward). No reference file needed.
+**When**: balance checks, account inspection, token holder distributions, block/network queries, historical account state. No reference file needed.
+
+**Historical accounts** — Read one account with `getHistoricalAccountInfo` or a wallet's SPL Token and Token-2022 accounts with `getHistoricalTokenAccountsByOwner`. Pass `slot` for end-of-slot state or add `transactionIndex` for state immediately after a transaction. Use `lastUpdatedAt` to trace writes backward. Both cost 0 credits per call during beta. Mainnet only, Business plan or higher, slot 444959999 onward.
 
 ### Transaction History & Parsing
 **Read**: `references/enhanced-transactions.md`
