@@ -53,6 +53,7 @@ Identify what the user is building, then read the relevant reference files befor
 
 | Intent | Route |
 |--------|-------|
+| migrating from QuickNode, Alchemy, Triton, or FluxRPC | `references/migration.md` |
 | transaction history (parsed) | `references/enhanced-transactions.md` (Parsed Events; `/v0` only on devnet) |
 | transaction history (balance deltas) | `references/wallet-api.md` |
 | transaction triggers | `references/webhooks.md` |
