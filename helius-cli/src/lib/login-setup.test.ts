@@ -48,6 +48,7 @@ beforeEach(() => {
   delete config.apiKey;
   delete config.projectId;
   delete process.env.HELIUS_API_KEY;
+  delete process.env.HELIUS_API_TOKEN;
   mockListProjects.mockResolvedValue([{ id: "p1", name: "Main" }]);
   mockGetProject.mockResolvedValue({ apiKeys: [] });
   mockListApiTokens.mockResolvedValue([]);
@@ -56,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.HELIUS_API_KEY;
+  delete process.env.HELIUS_API_TOKEN;
 });
 
 describe("setUpLogin: project", () => {
@@ -153,7 +155,14 @@ describe("setUpLogin: credential", () => {
     expect(mockGetProject).not.toHaveBeenCalled();
   });
 
-  it("leaves the config alone when HELIUS_API_KEY is set", async () => {
+  it("leaves the config alone when HELIUS_API_TOKEN is set", async () => {
+    process.env.HELIUS_API_TOKEN = "hts_env-token";
+    expect(await setUpLogin("jwt", {})).toMatchObject({ credential: { status: "ENV" } });
+    expect(mockCreateApiToken).not.toHaveBeenCalled();
+    expect(config.apiKey).toBeUndefined();
+  });
+
+  it("leaves the config alone when the deprecated HELIUS_API_KEY is set", async () => {
     process.env.HELIUS_API_KEY = "env-key";
     expect(await setUpLogin("jwt", {})).toMatchObject({ credential: { status: "ENV" } });
     expect(config.apiKey).toBeUndefined();

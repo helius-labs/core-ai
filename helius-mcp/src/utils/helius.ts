@@ -6,6 +6,7 @@ import { wrapClientWithResilience, withResilience, READ_TIMEOUT_MS } from './res
 import { registerSecret, API_KEY_PLACEHOLDER } from './redact.js';
 import { isReadOnlySurface, isSharedCredentialMode } from './runtime.js';
 import { NoApiKeyError } from './errors.js';
+import { envApiToken } from './env-token.js';
 import type { RequestContext } from './request-context.js';
 
 let sessionApiKey: string | null = null;
@@ -44,7 +45,7 @@ export function getSessionWalletAddress(): string | null {
  * the real isolation — genuine per-caller state arrives with the streamable HTTP
  * entrypoint, which can key state off the request. Until then, shared-credential
  * deployments are read-only with respect to configuration: the key comes from
- * HELIUS_API_KEY and the network from HELIUS_NETWORK, both fixed at deploy time.
+ * HELIUS_API_TOKEN and the network from HELIUS_NETWORK, both fixed at deploy time.
  */
 function assertConfigurableAtRuntime(what: string): void {
   if (isSharedCredentialMode()) {
@@ -81,11 +82,11 @@ export function getApiKey(ctx?: RequestContext | null): string {
     return ctx.apiKey;
   }
 
-  const apiKey = sessionApiKey || process.env.HELIUS_API_KEY || getSharedApiKey();
+  const apiKey = sessionApiKey || envApiToken() || getSharedApiKey();
   if (!apiKey) {
     throw new NoApiKeyError(isReadOnlySurface()
-      ? 'NO_API_KEY: Set the HELIUS_API_KEY environment variable for this MCP server and restart it'
-      : 'NO_API_KEY: Set HELIUS_API_KEY environment variable or use setHeliusApiKey tool');
+      ? 'NO_API_KEY: Set the HELIUS_API_TOKEN environment variable for this MCP server and restart it'
+      : 'NO_API_KEY: Set the HELIUS_API_TOKEN environment variable or use the setHeliusApiToken action');
   }
   // Register wherever the key came from so the output scrubber can catch it.
   registerSecret(apiKey);
@@ -94,7 +95,7 @@ export function getApiKey(ctx?: RequestContext | null): string {
 
 /**
  * The key this process set or loaded from the shared config, not counting
- * `HELIUS_API_KEY`, which these tools never change. Null when there is none.
+ * `HELIUS_API_TOKEN`, which these tools never change. Null when there is none.
  */
 export function getConfiguredApiKey(): string | null {
   return sessionApiKey || getSharedApiKey() || null;
@@ -104,7 +105,7 @@ export function hasApiKey(ctx?: RequestContext | null): boolean {
   if (ctx) {
     return !!ctx.apiKey;
   }
-  return !!(sessionApiKey || process.env.HELIUS_API_KEY || getSharedApiKey());
+  return !!(sessionApiKey || envApiToken() || getSharedApiKey());
 }
 
 export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {

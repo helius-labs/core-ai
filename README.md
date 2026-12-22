@@ -33,7 +33,7 @@ pnpm add -g helius-cli
 If you already have an API key, just set it and go:
 
 ```bash
-helius config set-api-key <your-api-key>
+helius config set-api-token <your-api-token>
 ```
 
 Get your key from [dashboard.helius.dev](https://dashboard.helius.dev). That's it — skip the steps below.
@@ -98,17 +98,17 @@ helius tx parse <signature>
 
 ### Configuration
 
-The CLI stores configuration at `~/.helius/config.json`. API keys are resolved in this order:
+The CLI stores configuration at `~/.helius/config.json`. API tokens are resolved in this order:
 
-1. `--api-key <key>` flag
-2. `HELIUS_API_KEY` environment variable
+1. `--api-token <token>` flag
+2. `HELIUS_API_TOKEN` environment variable
 3. `~/.helius/config.json`
 
 ```bash
-helius config show               # View current config
-helius config set-api-key <key>  # Set API key
-helius config set-network devnet # Switch to devnet
-helius config clear              # Reset config
+helius config show                   # View current config
+helius config set-api-token <token>  # Set API token
+helius config set-network devnet     # Switch to devnet
+helius config clear                  # Reset config
 ```
 
 ---
@@ -147,11 +147,13 @@ claude mcp add helius npx helius-mcp@latest
 
 ### Configuration
 
-API keys are resolved in this order:
+API tokens are resolved in this order:
 
-1. `setHeliusApiKey` tool call within the session
-2. `HELIUS_API_KEY` environment variable
+1. `setHeliusApiToken` call within the session
+2. `HELIUS_API_TOKEN` environment variable
 3. `~/.helius/config.json`
+
+`HELIUS_API_KEY`, `setHeliusApiKey`, and `createApiKey` still work until the next major release, as deprecated names for `HELIUS_API_TOKEN`, `setHeliusApiToken`, and `createApiToken`.
 
 Set the network via `HELIUS_NETWORK` (defaults to `mainnet-beta`, supports `devnet`).
 
@@ -249,10 +251,10 @@ Or install directly from source:
 
 The plugin auto-starts the MCP server, but you still need a Helius API key. On first use, Claude will guide you through one of these paths:
 
-- **Existing key**: Use the `setHeliusApiKey` tool with your key from https://dashboard.helius.dev
+- **Existing token or key**: Use `setHeliusApiToken` with a token or key from https://dashboard.helius.dev
 - **Existing account**: `npx helius-cli@latest login` signs in through the browser, chooses a project, and saves a key or API token that the MCP reads automatically
-- **New account**: `generateKeypair` → `signup` with `mode: "link"` (browser pay) or `mode: "autopay"` (pay USDC from local keypair) → after browser payment, `signup` with `mode: "resume"` → `createApiKey` (new projects start with no API key; it creates an API token)
-- **CLI**: `npx helius-cli@latest keygen` → `npx helius-cli@latest signup --plan agent` (link) → user pays in browser → `npx helius-cli@latest signup --resume` (or `--pay` to autopay) → `npx helius-cli@latest apikeys create`
+- **New account**: `generateKeypair` → `signup` with `mode: "link"` (browser pay) or `mode: "autopay"` (pay USDC from local keypair) → after browser payment, `signup` with `mode: "resume"` → `createApiToken` (new projects start with no API token)
+- **CLI**: `npx helius-cli@latest keygen` → `npx helius-cli@latest signup --plan agent` (link) → user pays in browser → `npx helius-cli@latest signup --resume` (or `--pay` to autopay) → `npx helius-cli@latest apitokens create`
 
 ### Local Testing
 

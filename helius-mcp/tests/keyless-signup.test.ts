@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Projects no longer get an API key at creation. Signup must finish with a
-// keyless project and offer `createApiKey`, rather than wait for a key.
+// keyless project and offer `createApiToken`, rather than wait for a key.
 
 const {
   getJwtMock, getSavedProjectIdMock, setSharedApiKeyMock, clearSharedApiKeyMock, listProjectsMock, getProjectMock,
@@ -73,6 +73,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   delete process.env.HELIUS_MCP_SHARED_CREDENTIAL;
   delete process.env.HELIUS_API_KEY;
+  delete process.env.HELIUS_API_TOKEN;
   getJwtMock.mockReturnValue('jwt-1');
   isJwtExpiredMock.mockReturnValue(false);
   setSharedApiKeyMock.mockImplementation(() => {});
@@ -85,7 +86,7 @@ beforeEach(async () => {
 });
 
 describe('signup resume with a keyless project', () => {
-  it('reports signup complete and offers createApiKey instead of asking to retry', async () => {
+  it('reports signup complete and offers createApiToken instead of asking to retry', async () => {
     const { signup } = await captureHandlers();
     const { isError, content } = await signup({ mode: 'resume', plan: 'agent' });
     const text = content[0].text;
@@ -93,7 +94,7 @@ describe('signup resume with a keyless project', () => {
     expect(isError).toBeFalsy();
     expect(text).toContain('Signup complete');
     expect(text).toContain('proj-1');
-    expect(text).toContain('createApiKey');
+    expect(text).toContain('createApiToken');
     expect(text).not.toMatch(/try again/i);
     expect(createApiTokenMock).not.toHaveBeenCalled();
     expect(setSharedApiKeyMock).not.toHaveBeenCalled();
@@ -173,7 +174,7 @@ describe('signup resume with a keyless project', () => {
 
     expect(isError).toBeFalsy();
     expect(content[0].text).toContain('Helius Account Found');
-    expect(content[0].text).toContain('createApiKey');
+    expect(content[0].text).toContain('createApiToken');
     expect(setSharedApiKeyMock).not.toHaveBeenCalled();
   });
 });
@@ -199,11 +200,11 @@ const CREATED_TOKEN = {
   apiTokenSecret: SECRET,
 };
 
-describe('createApiKey', () => {
+describe('createApiToken', () => {
   it('creates an API token and configures it, shown masked', async () => {
     createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBeFalsy();
     expect(createApiTokenMock).toHaveBeenCalledWith('jwt-1', 'proj-1', 'Helius MCP (test-host)');
@@ -218,8 +219,8 @@ describe('createApiKey', () => {
     createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
     getSavedProjectIdMock.mockReturnValue('proj-2');
     listProjectsMock.mockResolvedValue([PROJECT, { ...PROJECT, id: 'proj-2' }]);
-    const { createApiKey } = await captureHandlers();
-    await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    await createApiToken({});
 
     expect(createApiTokenMock).toHaveBeenCalledWith('jwt-1', 'proj-2', expect.any(String));
   });
@@ -228,8 +229,8 @@ describe('createApiKey', () => {
     createApiTokenMock.mockRejectedValue(
       Object.assign(new Error('HTTP 409: You have reached the max amount of keys for your plan'), { statusCode: 409 }),
     );
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBe(true);
     expect(content[0].text).toContain('KEY_LIMIT_REACHED');
@@ -238,8 +239,8 @@ describe('createApiKey', () => {
 
   it('says where the full token is, without claiming the dashboard shows it', async () => {
     createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
-    const { createApiKey } = await captureHandlers();
-    const { content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { content } = await createApiToken({});
 
     expect(content[0].text).toMatch(/dashboard does not show it again/);
     expect(content[0].text).not.toContain('shown at https://dashboard.helius.dev/api-keys');
@@ -250,8 +251,8 @@ describe('createApiKey', () => {
     [403, 'FORBIDDEN', /not a plan limit/],
   ])('answers a %i from the token API itself, without plan-upgrade guidance', async (status, code, text) => {
     createApiTokenMock.mockRejectedValue(Object.assign(new Error(`HTTP ${status}: nope`), { statusCode: status }));
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBe(true);
     expect(content[0].text).toContain(code);
@@ -267,8 +268,8 @@ describe('createApiKey', () => {
     const { setApiKey, getApiKey } = await import('../src/utils/helius.js');
     setApiKey(key);
     arrange();
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBe(true);
     expect(content[0].text).toContain('KEY_ALREADY_CONFIGURED');
@@ -277,11 +278,11 @@ describe('createApiKey', () => {
     expect(getApiKey()).toBe(key);
   });
 
-  it('does not create a token when HELIUS_API_KEY is a key for the project', async () => {
-    process.env.HELIUS_API_KEY = 'env-classic-key-0001';
+  it('does not create a token when HELIUS_API_TOKEN is a key for the project', async () => {
+    process.env.HELIUS_API_TOKEN = 'env-classic-key-0001';
     getProjectMock.mockResolvedValue({ apiKeys: [{ keyId: 'env-classic-key-0001' }] });
-    const { createApiKey } = await captureHandlers();
-    const { content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { content } = await createApiToken({});
 
     expect(content[0].text).toContain('KEY_ALREADY_CONFIGURED');
     expect(createApiTokenMock).not.toHaveBeenCalled();
@@ -291,8 +292,8 @@ describe('createApiKey', () => {
     createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
     const { setApiKey, getApiKey } = await import('../src/utils/helius.js');
     setApiKey('other-account-key-0001');
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBeFalsy();
     expect(getApiKey()).toBe(SECRET);
@@ -306,8 +307,8 @@ describe('createApiKey', () => {
     createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
     setSharedApiKeyMock.mockImplementation(() => { throw new Error('EACCES'); });
     const { getApiKey } = await import('../src/utils/helius.js');
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBeFalsy();
     expect(getApiKey()).toBe(SECRET);
@@ -318,8 +319,8 @@ describe('createApiKey', () => {
 
   it('refuses without a session', async () => {
     getJwtMock.mockReturnValue(undefined);
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({});
 
     expect(isError).toBe(true);
     expect(content[0].text).toContain('NOT_AUTHENTICATED');
@@ -327,8 +328,8 @@ describe('createApiKey', () => {
   });
 
   it('rejects a project the account does not have', async () => {
-    const { createApiKey } = await captureHandlers();
-    const { isError, content } = await createApiKey({ projectId: 'proj-other' });
+    const { createApiToken } = await captureHandlers();
+    const { isError, content } = await createApiToken({ projectId: 'proj-other' });
 
     expect(isError).toBe(true);
     expect(content[0].text).toContain('PROJECT_NOT_FOUND');
@@ -337,8 +338,8 @@ describe('createApiKey', () => {
 
   it('refuses under a shared credential, before creating anything', async () => {
     process.env.HELIUS_MCP_SHARED_CREDENTIAL = '1';
-    const { createApiKey } = await captureHandlers();
-    const { isError } = await createApiKey({});
+    const { createApiToken } = await captureHandlers();
+    const { isError } = await createApiToken({});
 
     expect(isError).toBe(true);
     expect(createApiTokenMock).not.toHaveBeenCalled();
@@ -346,7 +347,7 @@ describe('createApiKey', () => {
 });
 
 describe('a signed-in session with no key', () => {
-  it('getAccountStatus shows the account and offers createApiKey', async () => {
+  it('getAccountStatus shows the account and offers createApiToken', async () => {
     getProjectMock.mockResolvedValue({ apiKeys: [], subscriptionPlanDetails: { currentPlan: 'agent' } });
     const { getAccountStatus } = await captureHandlers();
     const { content } = await getAccountStatus({});
@@ -354,7 +355,7 @@ describe('a signed-in session with no key', () => {
 
     expect(text).not.toContain('Not authenticated');
     expect(text).toContain('proj-1');
-    expect(text).toContain('createApiKey');
+    expect(text).toContain('createApiToken');
   });
 
   it('getAccountStatus lists the project\'s keys by name with masked IDs, never the full key', async () => {
@@ -372,7 +373,7 @@ describe('a signed-in session with no key', () => {
     expect(text).not.toContain(full2);
     expect(text).toContain('default `1a2b…beef`');
     expect(text).toContain('`5e6f…cafe`');
-    expect(text).not.toContain('createApiKey');
+    expect(text).not.toContain('createApiToken');
   });
 
   it('getAccountStatus has the user set the key from their terminal, not paste it into chat', async () => {
@@ -384,8 +385,8 @@ describe('a signed-in session with no key', () => {
     const { content } = await getAccountStatus({});
     const text = content[0].text;
 
-    expect(text).toContain('config set-api-key <key>');
-    expect(text).toContain('apikeys');
+    expect(text).toContain('config set-api-token <token>');
+    expect(text).toContain('apitokens');
     expect(text).toMatch(/do not ask the user to paste the key/i);
   });
 
@@ -394,7 +395,7 @@ describe('a signed-in session with no key', () => {
     const { hasApiKey, getApiKey } = await import('../src/utils/helius.js');
     expect(hasApiKey()).toBe(false);
 
-    // What `helius config set-api-key` writes to the shared config.
+    // What `helius config set-api-token` writes to the shared config.
     vi.mocked(config.getSharedApiKey).mockReturnValue('terminal-set-key');
     try {
       expect(hasApiKey()).toBe(true);
@@ -448,11 +449,11 @@ describe('a signed-in session with no key', () => {
     expect(content[0].text).not.toContain('host-key');
   });
 
-  it('getStarted offers createApiKey rather than a fresh signup', async () => {
+  it('getStarted offers createApiToken rather than a fresh signup', async () => {
     const { getStarted } = await captureHandlers();
     const { content } = await getStarted({});
 
-    expect(content[0].text).toContain('createApiKey');
+    expect(content[0].text).toContain('createApiToken');
     expect(content[0].text).not.toContain('Path C');
   });
   it('getAccountStatus explains tokens it cannot read', async () => {
@@ -464,7 +465,7 @@ describe('a signed-in session with no key', () => {
     const text = content[0].text;
 
     expect(text).toContain('1 API token(s)');
-    expect(text).toContain('config set-api-key <token>');
+    expect(text).toContain('config set-api-token <token>');
   });
 
   it('getAccountStatus reports the project helius login saved', async () => {
@@ -483,7 +484,7 @@ describe('a signed-in session with no key', () => {
     const text = noApiKeyResponse().content[0].text;
 
     expect(text).toContain("You're signed in");
-    expect(text).toContain('createApiKey');
+    expect(text).toContain('createApiToken');
     expect(text).toContain('helius-cli@latest login');
     expect(text).not.toContain('Call `signup`');
   });

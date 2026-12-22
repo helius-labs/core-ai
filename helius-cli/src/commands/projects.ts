@@ -64,7 +64,7 @@ export async function projectsCommand(options: OutputOptions): Promise<void> {
 
     // Show helpful commands with first project ID
     const firstProjectId = projects[0].id;
-    console.log(chalk.gray(`\nRun \`helius apikeys ${firstProjectId}\` to view API keys`));
+    console.log(chalk.gray(`\nRun \`helius apitokens ${firstProjectId}\` to view API tokens`));
     console.log(chalk.gray(`Run \`helius rpc ${firstProjectId}\` to view RPC endpoints`));
   } catch (error) {
     handleCommandError(error, options, spinner);

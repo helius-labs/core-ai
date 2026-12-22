@@ -17,11 +17,14 @@
 - `stake withdraw` and `stake withdraw-instruction` take `--destination`, `--amount`, and `--raw-amount`. By default they withdraw the whole balance, rent-exempt reserve included, which closes the stake account, and send it to the signer.
 - `send sender` takes `--swqos-only`, which routes through SWQoS only, with a lower minimum tip.
 - **`helius login` sets up your project and credential.** After the browser sign-in it chooses your project (the only one, the saved one, `--project <id>`, or a prompt), then keeps a saved key that is on the project, saves one the project already has, or creates an API token named after the machine. It saves the key or token to `~/.helius/config.json`, where the Helius MCP reads it too, so a signed-in user can query without handling a key. An already-signed-in `helius login` runs the same setup. `--no-api-token` skips the credential. `--json` reports the setup under `setup`, with the key masked.
-- **`helius apikeys create` creates an API token**, which works anywhere an API key does, and prints its secret once. `--name` labels it. `--json` adds `tokenId`; `keyId` is the token's secret, as it was a classic key's.
-- `helius apikeys` lists the project's API tokens after its keys, showing only the first and last four characters of each. `--json` adds `apiTokens`.
-- **Commands use the project `helius login` saved.** `status`, `usage`, `rpc`, `project`, `upgrade`, `credits` and `apikeys` act on it when the account has several projects, instead of the first one or a `MULTIPLE_PROJECTS` error.
-- **A replaced key is kept.** When `helius login`, `helius config set-api-key` or the Helius MCP replaces or clears the saved key, the old one moves to `previousApiKey` in `~/.helius/config.json`, since a token's secret cannot be fetched again. `helius config show` lists it masked; `--reveal` prints it.
+- **`helius apitokens create` creates an API token**, which works anywhere an API key does, and prints its secret once. `--name` labels it. `--json` adds `tokenId`; `keyId` is the token's secret, as it was a classic key's.
+- `helius apitokens` lists the project's API tokens and keys, showing only the first and last four characters of each. `--json` adds `apiTokens`.
+- **Commands use the project `helius login` saved.** `status`, `usage`, `rpc`, `project`, `upgrade`, `credits` and `apitokens` act on it when the account has several projects, instead of the first one or a `MULTIPLE_PROJECTS` error.
+- **A replaced key is kept.** When `helius login`, `helius config set-api-token` or the Helius MCP replaces or clears the saved key, the old one moves to `previousApiKey` in `~/.helius/config.json`, since a token's secret cannot be fetched again. `helius config show` lists it masked; `--reveal` prints it.
 - API tokens are masked as `hts_••••` plus their last four characters, since every token starts with `hts_`.
+
+### Deprecated
+- **Credential names move from "API key" to "API token".** `--api-token`, `HELIUS_API_TOKEN`, `helius config set-api-token` and `helius apitokens` are the names in help and examples. The old names, `--api-key`, `HELIUS_API_KEY`, `helius config set-api-key` and `helius apikeys`, still run the same code until the next major release. They print a deprecation warning on stderr, so `--json` output on stdout is unchanged. A key or token set under an old name keeps working, and a classic API key works anywhere a token does. `HELIUS_API_TOKEN` wins when both variables are set. JSON field names and error codes such as `NO_API_KEY` are unchanged.
 
 ### Fixed
 - **`send sender` sends through Helius Sender.** It sent through ordinary RPC while printing "Transaction sent via Helius Sender!". It now posts the signed transaction to `https://mainnet.helius-rpc.com/fast` with your API key, and refuses devnet, where Sender is unavailable.
@@ -29,8 +32,8 @@
 - **`reclaim --retry` cannot pay for a batch twice.** Each batch is built and signed once, and a retry resends those same bytes. It used to rebuild and re-sign, so a batch that Sender delivered but answered with a 5xx could be sent again under a new signature, paying a second fee and tip, and reported as failed. When a send fails that way, `reclaim` now waits for the batch's signature to confirm or its blockhash to expire before deciding.
 - **`--region` is ignored** on `send sender` and `reclaim`, with a warning, since Sender has one endpoint. It is hidden from help, and `reclaim --json` no longer reports a `region`.
 - Sender HTTP errors are classified by status, so a Sender 429 or 5xx is retryable.
-- **`helius apikeys create` explains a refused token.** An expired session exits with `NOT_LOGGED_IN` and a missing project permission with `API_ERROR`, instead of both reading as an invalid API key. If the new token cannot be saved to the config, it is still printed, since it cannot be shown again.
-- The no-API-key error suggests `helius login`.
+- **`helius apitokens create` explains a refused token.** An expired session exits with `NOT_LOGGED_IN` and a missing project permission with `API_ERROR`, instead of both reading as an invalid API key. If the new token cannot be saved to the config, it is still printed, since it cannot be shown again.
+- The no-API-token error suggests `helius login`.
 - **`stake withdraw` works.** It never loaded the `--keypair` signer and passed the stake account where the SDK expects the withdraw authority, with no destination or amount. Like `stake create` and `stake unstake`, it now prints a signed transaction ready for `helius send broadcast`.
 - **`zk proofs` sends the hashes as a list.** It sent `{ hashes: [...] }` as the RPC params instead of the list of hashes.
 - **`program accounts-all` sends the program ID.** It passed `[programId, config]` as the program ID, so the request was malformed and `--data-size` was ignored.

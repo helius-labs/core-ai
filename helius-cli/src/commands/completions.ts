@@ -15,13 +15,18 @@ interface GlobalOption {
   hasArg: boolean;
 }
 
-/** Extract global options (--api-key, --network, etc.) from the program. */
+/** Extract global options (--api-token, --network, etc.) from the program. Hidden (deprecated) ones are left out. */
 function collectGlobalOptions(program: Command): GlobalOption[] {
-  return program.options.map((o: { long?: string; short?: string; description?: string; flags?: string }) => ({
+  return program.options.filter((o) => !o.hidden).map((o: { long?: string; short?: string; description?: string; flags?: string }) => ({
     long: o.long || o.short || "",
     description: (o.description || "").replace(/'/g, ""),
     hasArg: !!o.flags && /</.test(o.flags),
   })).filter((o) => o.long);
+}
+
+/** Deprecated commands are registered hidden, and are not offered as completions. */
+function isListed(cmd: Command): boolean {
+  return !(cmd as unknown as { _hidden?: boolean })._hidden;
 }
 
 /** Walk the Commander tree and collect command names, subcommands, and options. */
@@ -29,11 +34,11 @@ function collectCommands(program: Command): { topLevel: string[]; groups: Comman
   const topLevel: string[] = [];
   const groups: CommandInfo[] = [];
 
-  for (const cmd of program.commands) {
+  for (const cmd of program.commands.filter(isListed)) {
     const name = cmd.name();
     topLevel.push(name);
 
-    const subs = cmd.commands.map((c: Command) => c.name());
+    const subs = cmd.commands.filter(isListed).map((c: Command) => c.name());
 
     if (subs.length > 0) {
       groups.push({ name, subcommands: subs });

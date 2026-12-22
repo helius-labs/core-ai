@@ -306,7 +306,7 @@ for (const action of ['transactionSubscribe', 'accountSubscribe', 'laserstreamSu
   });
 }
 
-catalog.setHeliusApiKey = makeEntry('setHeliusApiKey', {
+catalog.setHeliusApiToken = makeEntry('setHeliusApiToken', {
   authRequirement: 'none',
   mutability: 'write',
   capabilityGate: gate('agent', 'API key configuration'),
@@ -355,7 +355,7 @@ catalog.purchaseCredits = makeEntry('purchaseCredits', {
 
 // Destructive: it can replace the key saved in local config (one from another
 // project, which it keeps as `previousApiKey`).
-catalog.createApiKey = makeEntry('createApiKey', {
+catalog.createApiToken = makeEntry('createApiToken', {
   authRequirement: 'jwt',
   capabilityGate: gate('agent', 'API key creation'),
   mutability: 'write',
@@ -624,7 +624,7 @@ export function getActionsForTool(tool: RoutedPublicToolName): ActionName[] {
  */
 const HOSTED_MANUAL_EXCLUSIONS: ReadonlyMap<ActionName, string> = new Map<ActionName, string>([
   ['generateKeypair', 'returns private key material, which would cross the proxy and land in an LLM transcript'],
-  ['setHeliusApiKey', 'writes the host config file and repoints the key for every caller'],
+  ['setHeliusApiToken', 'writes the host config file and repoints the key for every caller'],
   ['recommendStack', 'writes the host config file when `remember` is set (see savePreferences)'],
   ['getStarted', 'reads the keypair file and the dashboard session, and echoes KEYPAIR_PATH back to the caller'],
   ['getHeliusPlanInfo', 'reads the host dashboard session via detectCurrentPlan and reports the operator\'s plan'],

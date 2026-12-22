@@ -43,12 +43,15 @@ import { ACTION_CATALOG } from '../src/router/catalog.js';
 import { dispatchRoutedTool } from '../src/router/dispatch.js';
 import { isOnSurface, type Surface } from '../src/router/surface.js';
 import { getApiKey, setApiKey } from '../src/utils/helius.js';
+import { DEPRECATED_ACTIONS } from '../src/router/deprecated-actions.js';
 import { handleToolError } from '../src/utils/errors.js';
 import { runOnSurface } from '../src/utils/runtime.js';
 import type { RoutedPublicToolName } from '../src/router/action-groups.js';
 
 const REMOVED = [
   ...ACTION_NAMES.filter((action) => !isOnSurface(ACTION_CATALOG[action], 'readOnly')),
+  // Deprecated names of removed actions; nothing should name them either.
+  ...Object.keys(DEPRECATED_ACTIONS),
   'heliusWrite',
 ];
 
@@ -70,6 +73,7 @@ async function call(
 }
 
 const savedKey = process.env.HELIUS_API_KEY;
+const savedToken = process.env.HELIUS_API_TOKEN;
 
 function signedOut() { setApiKey(''); state.jwt = undefined; }
 function keyOnly() { setApiKey('test-key'); state.jwt = undefined; }
@@ -77,16 +81,18 @@ function keyAndSession() { setApiKey('test-key'); state.jwt = 'test-jwt'; }
 
 beforeEach(() => {
   delete process.env.HELIUS_API_KEY;
+  delete process.env.HELIUS_API_TOKEN;
   signedOut();
 });
 
 afterAll(() => {
   if (savedKey !== undefined) process.env.HELIUS_API_KEY = savedKey;
+  if (savedToken !== undefined) process.env.HELIUS_API_TOKEN = savedToken;
   setApiKey('');
 });
 
 // Every account action on the read-only surface, in each state that changes
-// its guidance. On the full surface these point at setHeliusApiKey, signup,
+// its guidance. On the full surface these point at setHeliusApiToken, signup,
 // or upgradePlan; here they must point at the environment and the dashboard.
 const CASES: Array<{ name: string; setup: () => void; tool: RoutedPublicToolName; action: string; params?: Record<string, unknown> }> = [
   { name: 'getStarted, signed out', setup: signedOut, tool: 'heliusAccount', action: 'getStarted' },
@@ -121,14 +127,14 @@ describe('read-only guidance never sends the model to a removed action', () => {
       full.push(await call(tool, action, 'full', params));
     }
     const text = full.join('\n');
-    for (const name of ['setHeliusApiKey', 'generateKeypair', 'signup', 'upgradePlan', 'createWebhook', 'toggleWebhook', 'transferSol']) {
+    for (const name of ['setHeliusApiToken', 'generateKeypair', 'signup', 'upgradePlan', 'createWebhook', 'toggleWebhook', 'transferSol']) {
       expect(text, name).toMatch(new RegExp(`\\b${name}\\b`));
     }
   });
 
-  it('points a signed-out caller at HELIUS_API_KEY and the dashboard', async () => {
+  it('points a signed-out caller at HELIUS_API_TOKEN and the dashboard', async () => {
     const text = await call('heliusAccount', 'getStarted', 'readOnly');
-    expect(text).toContain('HELIUS_API_KEY');
+    expect(text).toContain('HELIUS_API_TOKEN');
     expect(text).toContain('https://dashboard.helius.dev');
   });
 
@@ -141,17 +147,17 @@ describe('read-only guidance never sends the model to a removed action', () => {
     expect(text).toMatch(/`getAllWebhooks`, `getWebhookByID`/);
   });
 
-  it('gives read-only 401 guidance that names the environment, not setHeliusApiKey', () => {
+  it('gives read-only 401 guidance that names the environment, not setHeliusApiToken', () => {
     const readOnly = runOnSurface('readOnly', () => handleToolError(new Error('HTTP 401: Unauthorized'), 'Error'));
     const full = handleToolError(new Error('HTTP 401: Unauthorized'), 'Error');
     expectNoRemovedActions(readOnly.content[0].text);
-    expect(readOnly.content[0].text).toContain('HELIUS_API_KEY');
-    expect(full.content[0].text).toContain('setHeliusApiKey');
+    expect(readOnly.content[0].text).toContain('HELIUS_API_TOKEN');
+    expect(full.content[0].text).toContain('setHeliusApiToken');
   });
 
-  it('throws a read-only NO_API_KEY that names the environment, not setHeliusApiKey', () => {
-    expect(() => runOnSurface('readOnly', () => getApiKey())).toThrow(/^NO_API_KEY: Set the HELIUS_API_KEY environment variable/);
-    expect(() => runOnSurface('readOnly', () => getApiKey())).not.toThrow(/setHeliusApiKey/);
-    expect(() => getApiKey()).toThrow(/setHeliusApiKey/);
+  it('throws a read-only NO_API_KEY that names the environment, not setHeliusApiToken', () => {
+    expect(() => runOnSurface('readOnly', () => getApiKey())).toThrow(/^NO_API_KEY: Set the HELIUS_API_TOKEN environment variable/);
+    expect(() => runOnSurface('readOnly', () => getApiKey())).not.toThrow(/setHeliusApiToken/);
+    expect(() => getApiKey()).toThrow(/setHeliusApiToken/);
   });
 });

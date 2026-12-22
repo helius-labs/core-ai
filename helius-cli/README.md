@@ -36,14 +36,14 @@ Login lets you choose a project, then sets up a credential for it: it keeps a sa
 If you already have an API key or token, you can set it instead:
 
 ```bash
-helius config set-api-key <your-api-key>
+helius config set-api-token <your-api-token>
 ```
 
 Get your key from [dashboard.helius.dev](https://dashboard.helius.dev).
 
 ### New users — create an account
 
-The default flow returns a hosted-checkout link. Open it in a browser, pay USDC, then resume the CLI to finish signup. New projects start with no API key, so create your first one with `helius apikeys create`, which creates an API token.
+The default flow returns a hosted-checkout link. Open it in a browser, pay USDC, then resume the CLI to finish signup. New projects start with no API token, so create your first one with `helius apitokens create`.
 
 ```bash
 # 1. Generate a keypair (auto-runs on first signup if missing)
@@ -56,7 +56,7 @@ helius signup --email you@example.com --first-name Jane --last-name Doe
 helius signup --resume
 
 # 4. Create your first API token (it works anywhere an API key does)
-helius apikeys create
+helius apitokens create
 
 # 5. Start querying
 helius balance <wallet-address>
@@ -89,18 +89,20 @@ Config and keypair are stored under `~/.helius/`:
 └── keypair.json   # Solana keypair (if generated with keygen)
 ```
 
-API keys are resolved in this order:
+API tokens are resolved in this order:
 
-1. `--api-key <key>` flag
-2. `HELIUS_API_KEY` environment variable
+1. `--api-token <token>` flag
+2. `HELIUS_API_TOKEN` environment variable
 3. `~/.helius/config.json`
 
+The pre-token names still work until the next major release, with a warning on stderr: `--api-key`, `HELIUS_API_KEY`, `helius config set-api-key`, and `helius apikeys`. A classic API key works anywhere a token does.
+
 ```bash
-helius config show                # View current config
-helius config set-api-key <key>  # Set API key
-helius config set-network devnet # Switch to devnet
-helius config set-project <id>   # Set default project
-helius config clear               # Reset config
+helius config show                   # View current config
+helius config set-api-token <token>  # Set API token
+helius config set-network devnet     # Switch to devnet
+helius config set-project <id>       # Set default project
+helius config clear                  # Reset config
 ```
 
 ## Commands
@@ -116,8 +118,8 @@ helius config clear               # Reset config
 | `helius pay <payment-intent-id>` | Pay a renewal or pending payment intent |
 | `helius projects` | List all projects |
 | `helius project [id]` | Get project details |
-| `helius apikeys [project-id]` | List the project's API keys and tokens (tokens by their first and last four characters) |
-| `helius apikeys create [project-id]` | Create an API token (`--name` to label it) |
+| `helius apitokens [project-id]` | List the project's API tokens and keys (tokens by their first and last four characters) |
+| `helius apitokens create [project-id]` | Create an API token (`--name` to label it) |
 | `helius usage [project-id]` | Show credits usage |
 | `helius status` | Show account status: plan, credits, billing cycle |
 | `helius plans` | List available Helius plans and pricing |
@@ -255,7 +257,7 @@ All commands accept:
 
 | Option | Description |
 |---|---|
-| `--api-key <key>` | Override the configured API key |
+| `--api-token <token>` | Override the configured API token |
 | `--network <net>` | Network: `mainnet` or `devnet` (default: `mainnet`) |
 | `--json` | Output in JSON format (machine-readable) |
 

@@ -10,6 +10,7 @@ import {
 } from "./api-tokens.js";
 import { getApiKey, getProjectId, setApiKey, setProjectId, SHARED_CONFIG_PATH } from "./config.js";
 import { debug, isAgent, maskKey } from "./output.js";
+import { envApiToken } from "./deprecations.js";
 
 /**
  * What `helius login` does after the browser sign-in: choose the project, then
@@ -28,7 +29,7 @@ export interface LoginSetupOptions {
 export type CredentialSetup =
   /** `--no-api-token` */
   | { status: "SKIPPED" }
-  /** `HELIUS_API_KEY` is set and takes precedence over the config file. */
+  /** `HELIUS_API_TOKEN` (or the deprecated `HELIUS_API_KEY`) is set and takes precedence over the config file. */
   | { status: "ENV" }
   /** The saved key is on this project, or could not be checked. */
   | { status: "KEPT"; key: string }
@@ -125,7 +126,7 @@ async function promptForProject(projects: ProjectListItem[]): Promise<ProjectLis
 
 async function setUpCredential(jwt: string, projectId: string, options: LoginSetupOptions): Promise<CredentialSetup> {
   if (options.apiToken === false) return { status: "SKIPPED" };
-  if (process.env.HELIUS_API_KEY) return { status: "ENV" };
+  if (envApiToken()) return { status: "ENV" };
 
   try {
     const saved = getApiKey();
@@ -224,10 +225,10 @@ export function printLoginSetup(setup: LoginSetup): void {
   const saved = `saved to ${SHARED_CONFIG_PATH}. The Helius MCP uses it too.`;
   switch (credential.status) {
     case "SKIPPED":
-      console.log(chalk.gray("No API token created (--no-api-token). Create one with `helius apikeys create`."));
+      console.log(chalk.gray("No API token created (--no-api-token). Create one with `helius apitokens create`."));
       break;
     case "ENV":
-      console.log(chalk.gray("Using HELIUS_API_KEY from the environment; no API token created."));
+      console.log(chalk.gray("Using the API token set in the environment; no API token created."));
       break;
     case "KEPT":
       console.log(chalk.green(`✓ Using your saved API key ${maskKey(credential.key)}`));
@@ -245,17 +246,17 @@ export function printLoginSetup(setup: LoginSetup): void {
       console.log(`\nToken:  ${chalk.cyan(credential.key)}`);
       console.log(chalk.yellow(
         `It could not be saved to ${SHARED_CONFIG_PATH} (${credential.error}), and this is the only time it is shown.\n`
-        + "Copy it now, then run `helius config set-api-key <token>`.",
+        + "Copy it now, then run `helius config set-api-token <token>`.",
       ));
       break;
     case "KEY_LIMIT":
       console.log(chalk.yellow(
         "This project has reached its limit of API keys and tokens, so no token was created.\n"
-        + "Disable one at https://dashboard.helius.dev/api-keys, or set an existing one with `helius config set-api-key <key>`.",
+        + "Disable one at https://dashboard.helius.dev/api-keys, or set an existing one with `helius config set-api-token <token>`.",
       ));
       break;
     case "FAILED":
-      console.log(chalk.yellow(`Signed in, but could not set up an API token: ${credential.error}\nCreate one with \`helius apikeys create\`.`));
+      console.log(chalk.yellow(`Signed in, but could not set up an API token: ${credential.error}\nCreate one with \`helius apitokens create\`.`));
       break;
   }
 }

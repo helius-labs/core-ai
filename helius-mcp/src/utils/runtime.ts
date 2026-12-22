@@ -66,12 +66,12 @@ export function isReadOnlySurface(): boolean {
 
 /**
  * Setup guidance for the read-only surface, which can neither set a key, sign
- * up, nor pay. Messages that would send the model to `setHeliusApiKey`,
+ * up, nor pay. Messages that would send the model to `setHeliusApiToken`,
  * `signup`, or `upgradePlan` on the full surface use these instead.
  */
 export const READ_ONLY_GUIDANCE = {
-  apiKey: 'Set `HELIUS_API_KEY` in this MCP server\'s environment and restart it. Get a key at https://dashboard.helius.dev/api-keys.',
-  account: 'Create an account at https://dashboard.helius.dev, then set its API key as `HELIUS_API_KEY` in this MCP server\'s environment.',
+  apiKey: 'Set `HELIUS_API_TOKEN` in this MCP server\'s environment and restart it. Get a token at https://dashboard.helius.dev/api-keys.',
+  account: 'Create an account at https://dashboard.helius.dev, then set an API token as `HELIUS_API_TOKEN` in this MCP server\'s environment.',
   project: 'Create a project at https://dashboard.helius.dev.',
   session: 'Run `npx helius-cli@latest login` in a terminal to sign in with your dashboard.helius.dev account; this server picks up the session automatically.',
   accountChanges: 'This server is read-only. For upgrades and other account changes, use https://dashboard.helius.dev or the full Helius MCP (`npx helius-mcp@latest`).',

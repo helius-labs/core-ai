@@ -75,7 +75,7 @@ beforeEach(() => {
   mockCreateApiToken.mockResolvedValue(NEW_TOKEN);
 });
 
-describe("helius apikeys create", () => {
+describe("helius apitokens create", () => {
   it("creates an API token and saves it when no key is saved", async () => {
     mockGetApiKey.mockReturnValue(undefined);
     const { json } = await create();
@@ -149,7 +149,7 @@ describe("helius apikeys create", () => {
   });
 });
 
-describe("helius apikeys create: refusals", () => {
+describe("helius apitokens create: refusals", () => {
   it.each([
     [401, 10, /session has expired/],
     [403, 40, /not allowed to create API tokens/],
@@ -163,7 +163,7 @@ describe("helius apikeys create: refusals", () => {
   });
 });
 
-describe("helius apikeys", () => {
+describe("helius apitokens", () => {
   it("lists new tokens next to classic keys, without their secrets", async () => {
     mockGetProject.mockResolvedValue({ apiKeys: [{ keyId: "legacy-key", keyName: "default", createdAt: 1 }] });
     const { apiTokenSecret: _secret, ...listed } = NEW_TOKEN;

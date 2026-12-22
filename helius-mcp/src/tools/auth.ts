@@ -58,6 +58,7 @@ import {
 import { HELIUS_PLANS } from './plans.js';
 import { SIGNED_IN_NO_KEY_STEPS } from './shared.js';
 import { contextFromExtra } from '../utils/request-context.js';
+import { envApiToken } from '../utils/env-token.js';
 
 type SupportedPlan = 'agent' | 'developer' | 'business' | 'professional';
 
@@ -70,7 +71,7 @@ function maskKeyId(keyId: string): string {
 }
 
 /**
- * Report a key that signup or `createApiKey` just configured. It is already set
+ * Report a key that signup or `createApiToken` just configured. It is already set
  * for the session and saved to disk, so nothing downstream needs it in the
  * chat, where it would sit in the transcript and could be pasted into code.
  * Show enough to recognise it and say where the full value lives instead.
@@ -134,12 +135,12 @@ async function renderNoKeyOnProject(jwt: string, projectId: string): Promise<str
     // Best-effort: fall through to the no-key guidance.
   }
   if (tokens === 0) {
-    return '**API key:** this project has none yet. Ask the user whether to create an API token; if they agree, call `createApiKey`.';
+    return '**API key:** this project has none yet. Ask the user whether to create an API token; if they agree, call `createApiToken`.';
   }
   return (
     `**API key:** none configured for these tools. This project has ${tokens} API token(s), but a token's secret is shown only once, when it is created, so these tools cannot read it.\n\n` +
-    'Ask the user to set the token they want from their own terminal with `npx helius-cli@latest config set-api-key <token>`, so it never passes through this chat. ' +
-    'If they no longer have it, ask whether to create a new token; if they agree, call `createApiKey`.'
+    'Ask the user to set the token they want from their own terminal with `npx helius-cli@latest config set-api-token <token>`, so it never passes through this chat. ' +
+    'If they no longer have it, ask whether to create a new token; if they agree, call `createApiToken`.'
   );
 }
 
@@ -154,7 +155,7 @@ function tokenCreationRefusal(err: unknown) {
       type: 'API',
       code: 'KEY_LIMIT_REACHED',
       retryable: false,
-      recovery: 'The user can disable a key or token at https://dashboard.helius.dev/api-keys, or set an existing one from their terminal with `helius config set-api-key <key>`.',
+      recovery: 'The user can disable a key or token at https://dashboard.helius.dev/api-keys, or set an existing one from their terminal with `helius config set-api-token <token>`.',
     });
   }
   if (status === 401) {
@@ -170,7 +171,7 @@ function tokenCreationRefusal(err: unknown) {
       type: 'AUTH',
       code: 'FORBIDDEN',
       retryable: false,
-      recovery: 'A project owner or admin can create a token at https://dashboard.helius.dev/api-keys; the user can then set it from their terminal with `helius config set-api-key <key>`.',
+      recovery: 'A project owner or admin can create a token at https://dashboard.helius.dev/api-keys; the user can then set it from their terminal with `helius config set-api-token <token>`.',
     });
   }
   return null;
@@ -287,7 +288,7 @@ export function registerAuthTools(registry: ActionRegistry) {
         '',
         '## Path A — I already have an API key',
         '',
-        'Call `setHeliusApiKey` with your key from https://dashboard.helius.dev. All tools immediately available.',
+        'Call `setHeliusApiToken` with your key from https://dashboard.helius.dev. All tools immediately available.',
         '',
         '## Path B — I have an existing dashboard.helius.dev account',
         '',
@@ -303,7 +304,7 @@ export function registerAuthTools(registry: ActionRegistry) {
         '',
         '1. Call `generateKeypair` to create (or load) a Solana wallet — required for every signup mode, including link mode (the wallet address is bound to the payment intent).',
         '2. Call `signup` with your email/name. By default (`mode: "link"`) it returns a hosted-checkout URL the user can open in a browser to pay with any wallet.',
-        '3. After the user pays, call `signup` again with `mode: "resume"` to finish signup. If the new project has no API key yet, call `createApiKey` once the user agrees.',
+        '3. After the user pays, call `signup` again with `mode: "resume"` to finish signup. If the new project has no API key yet, call `createApiToken` once the user agrees.',
         '',
         'For an autopay flow that pays USDC directly from the local keypair, pass `mode: "autopay"` to `signup`. The wallet must hold ~0.001 SOL for fees and the plan amount in USDC.',
         '',
@@ -372,7 +373,7 @@ export function registerAuthTools(registry: ActionRegistry) {
 
   registry.registerAction(
     'signup',
-    'Create a Helius account via crypto checkout. Requires `generateKeypair` to have been called first (the wallet address is bound to the payment intent in every mode). Creating a new account requires `email`, `firstName`, and `lastName` (the wallet is only the payment method); they are not needed if this wallet already has an account. Default `mode: "link"` returns a hosted-checkout URL the user opens in a browser to pay USDC. `mode: "autopay"` sends USDC + memo directly from the local keypair. `mode: "resume"` polls a pending payment intent and finishes signup after the user has paid in a browser. New projects start with no API key: when signup returns a project without one, ask the user, then call `createApiKey`. NOTE: resume strictly polls the JWT-bound project list and cannot distinguish "pending signup awaiting browser pay" from "stale JWT left over from a long-completed signup" — if the wallet already has an API key, prefer `setHeliusApiKey` over re-resuming.',
+    'Create a Helius account via crypto checkout. Requires `generateKeypair` to have been called first (the wallet address is bound to the payment intent in every mode). Creating a new account requires `email`, `firstName`, and `lastName` (the wallet is only the payment method); they are not needed if this wallet already has an account. Default `mode: "link"` returns a hosted-checkout URL the user opens in a browser to pay USDC. `mode: "autopay"` sends USDC + memo directly from the local keypair. `mode: "resume"` polls a pending payment intent and finishes signup after the user has paid in a browser. New projects start with no API key: when signup returns a project without one, ask the user, then call `createApiToken`. NOTE: resume strictly polls the JWT-bound project list and cannot distinguish "pending signup awaiting browser pay" from "stale JWT left over from a long-completed signup" — if the wallet already has an API key, prefer `setHeliusApiToken` over re-resuming.',
     {
       mode: z
         .enum(['link', 'autopay', 'resume'])
@@ -509,7 +510,7 @@ export function registerAuthTools(registry: ActionRegistry) {
               (readOnly
                 ? `- **Have a key?** ${READ_ONLY_GUIDANCE.apiKey}\n` +
                   `- **Need an account?** ${READ_ONLY_GUIDANCE.account}`
-                : `- If you have a key: use the \`setHeliusApiKey\` tool\n` +
+                : `- If you have a key: use the \`setHeliusApiToken\` tool\n` +
                   `- If you need an account: use \`signup\` with email, firstName, and lastName`),
           );
         }
@@ -571,11 +572,11 @@ export function registerAuthTools(registry: ActionRegistry) {
               'Ask the user to set the key they want from their own terminal, so it never passes through this chat:',
               '',
               '```bash',
-              'npx helius-cli@latest apikeys            # shows the full keys',
-              'npx helius-cli@latest config set-api-key <key>',
+              'npx helius-cli@latest apitokens          # shows the full keys',
+              'npx helius-cli@latest config set-api-token <token>',
               '```',
               '',
-              'These tools pick it up on the next call, with no restart. Do not ask the user to paste the key here. Only if they cannot run the CLI, they can copy it from https://dashboard.helius.dev/api-keys and you can call `setHeliusApiKey` with it.',
+              'These tools pick it up on the next call, with no restart. Do not ask the user to paste the key here. Only if they cannot run the CLI, they can copy it from https://dashboard.helius.dev/api-keys and you can call `setHeliusApiToken` with it.',
             );
           }
         }
@@ -623,7 +624,7 @@ export function registerAuthTools(registry: ActionRegistry) {
   // ── API Key Creation ──
 
   registry.registerAction(
-    'createApiKey',
+    'createApiToken',
     'Create an API token on your Helius project and configure it for this session. A token works anywhere an API key does. New projects start with no API key, so call this after `signup` finishes without one, or when a session exists but no key is configured, once the user agrees. Requires a JWT session (from `signup` or `helius login`). Refuses when a key for the project is already configured. A saved key from another project is replaced and kept as `previousApiKey` in the config file.',
     {
       projectId: z
@@ -669,7 +670,8 @@ export function registerAuthTools(registry: ActionRegistry) {
 
         // Each token uses one of the project's key slots, and its secret is
         // shown only now. Don't make one when a key for this project is set.
-        const existing = getConfiguredApiKey() ?? process.env.HELIUS_API_KEY ?? null;
+        const envToken = envApiToken();
+        const existing = getConfiguredApiKey() ?? envToken ?? null;
         if (existing && (await keyIsOnProject(jwt, project.id, existing)) !== false) {
           return mcpError(
             `A key for this project is already configured (\`${maskKeyId(existing)}\`), so no token was created. Helius tools are ready to use.`,
@@ -677,7 +679,7 @@ export function registerAuthTools(registry: ActionRegistry) {
               type: 'VALIDATION',
               code: 'KEY_ALREADY_CONFIGURED',
               retryable: false,
-              recovery: 'Use the configured key. If the user wants another token, have them run `npx helius-cli@latest apikeys create` in their terminal, which shows its secret there.',
+              recovery: 'Use the configured key. If the user wants another token, have them run `npx helius-cli@latest apitokens create` in their terminal, which shows its secret there.',
             },
           );
         }
@@ -702,11 +704,11 @@ export function registerAuthTools(registry: ActionRegistry) {
           ? fullKeyLocation({ token: true })
           : `It could not be saved to \`${SHARED_CONFIG_PATH}\`, so it works only until this server restarts, and its secret cannot be shown again. `
             + 'For a lasting setup, have the user run `npx helius-cli@latest login` in their terminal, and disable this token at https://dashboard.helius.dev/api-keys.';
-        const replaced = existing && existing !== process.env.HELIUS_API_KEY
+        const replaced = existing && existing !== envToken
           ? `It replaces the saved key \`${maskKeyId(existing)}\`, which is not on this project${saved ? `; that key is kept as \`previousApiKey\` in \`${SHARED_CONFIG_PATH}\`` : ''}. `
           : '';
-        const envNote = process.env.HELIUS_API_KEY
-          ? 'The `HELIUS_API_KEY` environment variable takes precedence again after a restart; update it to keep using this token. '
+        const envNote = envToken
+          ? 'The `HELIUS_API_TOKEN` environment variable takes precedence again after a restart; update it to keep using this token. '
           : '';
         return mcpText(
           `**API token created**\n\n` +
@@ -1085,7 +1087,7 @@ function renderProjectWithoutKey(projectId: string): string {
     `- **Project ID:** \`${projectId}\`\n` +
     `- **API Key:** none yet\n\n` +
     `Your project is ready. It has no API key yet, and Helius tools need one. ` +
-    `Ask the user whether to create one now; if they agree, call \`createApiKey\`.`
+    `Ask the user whether to create one now; if they agree, call \`createApiToken\`.`
   );
 }
 

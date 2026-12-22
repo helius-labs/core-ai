@@ -220,7 +220,7 @@ export function registerPlanTools(registry: ActionRegistry) {
           (readOnly
             ? `- **Have a key?** ${READ_ONLY_GUIDANCE.apiKey}\n` +
               `- **Need an account?** ${READ_ONLY_GUIDANCE.account}`
-            : `- If you have a key: use the \`setHeliusApiKey\` tool\n` +
+            : `- If you have a key: use the \`setHeliusApiToken\` tool\n` +
               `- If you need an account: use \`generateKeypair\` → \`signup\` (link mode prints a payment URL)`)
         );
       }

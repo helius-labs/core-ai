@@ -115,7 +115,7 @@ export function validateEnum(
 // ─── HTTP Status Guidance ───
 
 const HTTP_GUIDANCE: Record<string, string> = {
-  '401': 'API key is invalid or expired. Call `setHeliusApiKey` with a valid key, or call `getAccountStatus` to check your current auth state.',
+  '401': 'API key is invalid or expired. Call `setHeliusApiToken` with a valid key, or call `getAccountStatus` to check your current auth state.',
   '403': 'This endpoint is restricted on your current plan. Call `getAccountPlan` for a quick plan/feature check, or `getAccountStatus` for full details. Some endpoints require Developer plan or higher. Call `getHeliusPlanInfo` to compare plans, or `previewUpgrade` to see upgrade pricing.',
   '429': 'Rate limited. Call `getAccountStatus` to check your remaining credits and rate limits. Back off and retry, or call `previewUpgrade` to see upgrade options for higher limits.',
   '502': 'Backend temporarily unavailable. Retry after a few seconds.',
@@ -123,7 +123,7 @@ const HTTP_GUIDANCE: Record<string, string> = {
 };
 
 // The read-only surface cannot set a key, so a 401 there points at the environment.
-const READ_ONLY_401_GUIDANCE = 'API key is invalid or expired. Check it at https://dashboard.helius.dev/api-keys and update `HELIUS_API_KEY` in this MCP server\'s environment, or call `getAccountStatus` to check your current auth state.';
+const READ_ONLY_401_GUIDANCE = 'API key is invalid or expired. Check it at https://dashboard.helius.dev/api-keys and update `HELIUS_API_TOKEN` in this MCP server\'s environment, or call `getAccountStatus` to check your current auth state.';
 
 function guidanceFor(status: string): string {
   return status === '401' && isReadOnlySurface() ? READ_ONLY_401_GUIDANCE : HTTP_GUIDANCE[status];

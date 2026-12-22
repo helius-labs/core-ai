@@ -96,7 +96,7 @@ export async function apikeysCommand(projectId?: string, options: ApikeysOptions
     }
 
     if (apiKeys.length === 0 && tokens?.length === 0) {
-      console.log(chalk.yellow("No API keys or tokens found for this project. Create one with `helius apikeys create`."));
+      console.log(chalk.yellow("No API keys or tokens found for this project. Create one with `helius apitokens create`."));
       return;
     }
     if (apiKeys.length === 0 && !tokens) {
@@ -248,9 +248,9 @@ export async function createApiKeyCommand(projectId?: string, options: CreateApi
     if (configured) {
       console.log(chalk.green(`Saved to ${SHARED_CONFIG_PATH}`));
     } else if (saveError) {
-      console.log(chalk.yellow(`Could not save it to ${SHARED_CONFIG_PATH} (${saveError}). Copy it now, then run \`helius config set-api-key <token>\`.`));
+      console.log(chalk.yellow(`Could not save it to ${SHARED_CONFIG_PATH} (${saveError}). Copy it now, then run \`helius config set-api-token <token>\`.`));
     } else {
-      console.log(chalk.gray("Existing key in config kept. Run `helius config set-api-key <token>` to switch."));
+      console.log(chalk.gray("Existing key in config kept. Run `helius config set-api-token <token>` to switch."));
     }
   } catch (error) {
     handleCommandError(error, options, spinner);

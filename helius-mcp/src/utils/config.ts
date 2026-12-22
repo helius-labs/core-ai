@@ -114,7 +114,7 @@ export function loadConfig(): HeliusConfig {
   }
 
   // Self-heal installs written before saveConfig locked permissions down. Every
-  // saveConfig caller is an explicit user action (login, signup, set-api-key), so
+  // saveConfig caller is an explicit user action (login, signup, set-api-token), so
   // a user who set up once and only makes read calls would otherwise keep a
   // world-readable JWT indefinitely. One stat per load; chmod only when loose.
   try {
