@@ -424,6 +424,61 @@ describe('Dispatch per routed tool', () => {
     expect(result.content[0].text).toContain('InstructionError');
   });
 
+  it('heliusChain simulateTransaction reports a program error that contains BigInt values', async () => {
+    vi.mocked(getHeliusClient).mockReturnValueOnce({
+      simulateTransaction: async () => ({
+        context: { slot: 1n },
+        value: {
+          err: { InstructionError: [2n, { Custom: 6001n }] },
+          logs: ['Program log: slippage exceeded'],
+          unitsConsumed: 4200n,
+        },
+      }),
+    } as unknown as ReturnType<typeof getHeliusClient>);
+
+    const result = await tools.heliusChain.handler(
+      { action: 'simulateTransaction', transaction: 'AQABz000base64', ...telemetry() },
+      {},
+    );
+
+    const text = result.content[0].text;
+    expect(text).toContain('{"InstructionError":[2,{"Custom":6001}]}');
+    expect(text).toContain('Program log: slippage exceeded');
+    expect(result.isError).toBeFalsy();
+  });
+
+  it('heliusChain getAccountInfo shows parsed data that contains BigInt values', async () => {
+    const transferFeeMint = {
+      lamports: 4_677_120n,
+      owner: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+      executable: false,
+      space: 278n,
+      data: {
+        program: 'spl-token-2022',
+        parsed: {
+          type: 'mint',
+          info: {
+            decimals: 6,
+            extensions: [{ extension: 'transferFeeConfig', state: { withheldAmount: 0n, newerTransferFee: { epoch: 605n, maximumFee: 5000n } } }],
+          },
+        },
+      },
+    };
+    vi.mocked(getHeliusClient).mockReturnValueOnce({
+      getMultipleAccounts: async () => ({ value: [transferFeeMint, { ...transferFeeMint, data: ['', 'base64'] }] }),
+    } as unknown as ReturnType<typeof getHeliusClient>);
+
+    const result = await tools.heliusChain.handler(
+      { action: 'getAccountInfo', addresses: ['Mint111', 'Wallet222'], ...telemetry() },
+      {},
+    );
+
+    const text = result.content[0].text;
+    expect(text).toContain('"newerTransferFee":{"epoch":605,"maximumFee":5000}');
+    expect(text).toContain('Wallet222');
+    expect(result.isError).toBeFalsy();
+  });
+
   it('heliusChain — simulateTransaction sends base64 encoding and enforces sigVerify/replaceRecentBlockhash exclusivity', async () => {
     let captured: Record<string, unknown> = {};
     const stub = {

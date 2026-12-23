@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   mockWithdrawable: vi.fn(),
   mockUnstakeIx: vi.fn(),
   mockWithdrawIx: vi.fn(),
+  mockStakeAccounts: vi.fn(),
   confirmDestructive: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock("../lib/helius.js", () => ({
       getWithdrawableAmount: (...args: unknown[]) => h.mockWithdrawable(...args),
       getUnstakeInstruction: (...args: unknown[]) => h.mockUnstakeIx(...args),
       getWithdrawInstruction: (...args: unknown[]) => h.mockWithdrawIx(...args),
+      getHeliusStakeAccounts: (...args: unknown[]) => h.mockStakeAccounts(...args),
     },
   }),
 }));
@@ -45,7 +47,7 @@ vi.mock("ora", () => {
 
 import {
   stakeCreateCommand, stakeUnstakeCommand, stakeWithdrawCommand,
-  stakeUnstakeInstructionCommand, stakeWithdrawInstructionCommand,
+  stakeUnstakeInstructionCommand, stakeWithdrawInstructionCommand, stakeAccountsCommand,
 } from "./stake.js";
 
 const STAKE_ACCOUNT = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T";
@@ -227,5 +229,18 @@ describe("stake unstake-instruction and withdraw-instruction", () => {
     const { json } = await run(() => stakeUnstakeInstructionCommand(STAKE_ACCOUNT, { json: true }));
     expect(json?.error_code).toBe("INVALID_INPUT");
     expect(h.mockUnstakeIx).not.toHaveBeenCalled();
+  });
+});
+
+describe("stake accounts", () => {
+  it("prints accounts that contain BigInt values, as the SDK returns them", async () => {
+    h.mockStakeAccounts.mockReset().mockResolvedValue([
+      { pubkey: STAKE_ACCOUNT, account: { lamports: 5_002_282_880n, space: 200n } },
+    ]);
+
+    const { exitCode, raw } = await run(() => stakeAccountsCommand(OTHER_WALLET));
+
+    expect(raw).toContain(`{"pubkey":"${STAKE_ACCOUNT}","account":{"lamports":5002282880,"space":200}}`);
+    expect(exitCode).toBeNull();
   });
 });
