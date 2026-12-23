@@ -48,8 +48,11 @@ export function registerDasExtraTools(registry: ActionRegistry) {
         }
         const helius = getHeliusClient(ctx);
         const result = await helius.getAssetProofBatch({ ids });
-        const proofsArray = Array.isArray(result) ? result : Object.values(result);
-        return mcpText(`**Batch Merkle Proofs** (${proofsArray.length})\n\n${proofsArray.map((p: any, i: number) => `${i + 1}. ${formatAddress(ids[i])}\n   Root: ${formatAddress(p.root)}`).join('\n\n')}`);
+        // Proofs are keyed by asset ID, in no guaranteed order.
+        return mcpText(`**Batch Merkle Proofs** (${ids.length})\n\n${ids.map((id, i) => {
+          const proof = result[id];
+          return `${i + 1}. ${formatAddress(id)}\n   ${proof ? `Root: ${formatAddress(proof.root)}` : 'No proof found'}`;
+        }).join('\n\n')}`);
       } catch (err) {
         return handleToolError(err, 'Error fetching asset proofs', [
           notFoundError('Batch Merkle Proofs', 'One or more asset proofs were not found. Some assets may not be compressed NFTs (cNFTs), or the mint addresses may not exist.'),
