@@ -5,6 +5,7 @@ const client = vi.hoisted(() => ({
   getSignaturesForAsset: vi.fn(),
   getNftEditions: vi.fn(),
   getAssetProofBatch: vi.fn(),
+  getAsset: vi.fn(),
 }));
 
 vi.mock('../src/utils/helius.js', async (importOriginal) => {
@@ -71,5 +72,16 @@ describe('getAssetProofBatch', () => {
     const text = await run('getAssetProofBatch', { ids: [ASSET_A, ASSET_B] });
     expect(text).toContain(`1. ${ASSET_A}\n   No proof found`);
     expect(text).toContain(`2. ${ASSET_B}\n   Root: ${ROOT_B}`);
+  });
+});
+
+describe('getAsset royalty', () => {
+  it.each([[420, '4.2%'], [700, '7%'], [50, '0.5%']])('prints %i basis points as %s', async (basisPoints, expected) => {
+    client.getAsset.mockResolvedValueOnce({
+      id: ASSET_A,
+      interface: 'V1_NFT',
+      royalty: { percent: basisPoints / 10_000, basis_points: basisPoints },
+    });
+    expect(await run('getAsset', { id: ASSET_A })).toContain(`**Royalty:** ${expected}`);
   });
 });
