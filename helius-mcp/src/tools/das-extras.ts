@@ -111,7 +111,7 @@ export function registerDasExtraTools(registry: ActionRegistry) {
         }
         const lines = [`**Editions for ${formatAddress(mint)}** (${result.total} total)`, ''];
         result.editions.forEach((edition: any, i: number) => {
-          lines.push(`${i + 1}. Edition #${edition.edition_number}`);
+          lines.push(`${i + 1}. Edition #${edition.edition}`);
           lines.push(`   Mint: ${formatAddress(edition.mint)}`);
           if (edition.owner) lines.push(`   Owner: ${formatAddress(edition.owner)}`);
         });
