@@ -358,6 +358,8 @@ export function registerAssetTools(registry: ActionRegistry) {
           limit: number;
           ownerAddress?: string;
           creatorAddress?: string;
+          creatorVerified?: boolean;
+          authorityAddress?: string;
           name?: string;
           compressed?: boolean;
           burnt?: boolean;
@@ -367,6 +369,8 @@ export function registerAssetTools(registry: ActionRegistry) {
         const params: SearchParams = { page, limit };
         if (ownerAddress) params.ownerAddress = ownerAddress;
         if (creatorAddress) params.creatorAddress = creatorAddress;
+        if (creatorAddress && onlyVerified) params.creatorVerified = true;
+        if (authorityAddress) params.authorityAddress = authorityAddress;
         if (name) params.name = name;
         if (compressed !== undefined) params.compressed = compressed;
         if (burnt !== undefined) params.burnt = burnt;
