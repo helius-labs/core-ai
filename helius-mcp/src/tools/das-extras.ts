@@ -77,9 +77,8 @@ export function registerDasExtraTools(registry: ActionRegistry) {
           return mcpText(`**Signatures for ${formatAddress(id)}**\n\nNo transactions found.`);
         }
         const lines = [`**Signatures for ${formatAddress(id)}** (${result.total} total)`, ''];
-        result.items.forEach((sig: any, i: number) => {
-          lines.push(`${i + 1}. ${sig.signature}`);
-          if (sig.blockTime) lines.push(`   Time: ${new Date(sig.blockTime * 1000).toLocaleString()}`);
+        result.items.forEach(([signature, type], i) => {
+          lines.push(`${i + 1}. ${signature} (${type})`);
         });
         return mcpText(lines.join('\n'));
       } catch (err) {
