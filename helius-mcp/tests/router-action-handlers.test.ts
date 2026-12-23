@@ -75,6 +75,27 @@ describe('action handler bridge', () => {
     expect(result.content?.[0]?.text).toContain('No signatures found.');
   });
 
+  it.each([
+    [{ before: 'NEWER_SIG' }, { lt: 'NEWER_SIG' }],
+    [{ until: 'OLDER_SIG' }, { gt: 'OLDER_SIG' }],
+    [{ before: 'NEWER_SIG', until: 'OLDER_SIG' }, { lt: 'NEWER_SIG', gt: 'OLDER_SIG' }],
+  ])('sends the getTransactionHistory cursors %j as a signature filter', async (cursors, signature) => {
+    await callActionHandler(
+      'getTransactionHistory',
+      {
+        address: 'BenchWallet11111111111111111111111111111111',
+        mode: 'signatures',
+        ...cursors,
+      },
+      {},
+    );
+
+    expect(getTransactionsForAddress).toHaveBeenCalledWith([
+      'BenchWallet11111111111111111111111111111111',
+      expect.objectContaining({ filters: { status: 'succeeded', signature } }),
+    ]);
+  });
+
   it('returns a clear validation error when a required action field is missing', async () => {
     await expect(
       callActionHandler(
