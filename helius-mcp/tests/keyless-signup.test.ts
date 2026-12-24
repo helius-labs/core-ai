@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Projects no longer get an API key at creation. Signup must finish with a
 // keyless project and offer `createApiToken`, rather than wait for a key.
@@ -286,6 +286,95 @@ describe('createApiToken', () => {
 
     expect(content[0].text).toContain('KEY_ALREADY_CONFIGURED');
     expect(createApiTokenMock).not.toHaveBeenCalled();
+  });
+
+  describe('checks keys in the order requests use them', () => {
+    const PROJECT_KEY = 'project-classic-key-0001';
+    const OTHER_KEY = 'other-project-key-0001';
+
+    beforeEach(async () => {
+      const config = await import('../src/utils/config.js');
+      vi.mocked(config.getSharedApiKey).mockReturnValue(undefined);
+      getProjectMock.mockResolvedValue({ apiKeys: [{ keyId: PROJECT_KEY }] });
+    });
+
+    afterEach(async () => {
+      const config = await import('../src/utils/config.js');
+      vi.mocked(config.getSharedApiKey).mockReturnValue(undefined);
+      delete process.env.HELIUS_API_TOKEN;
+    });
+
+    async function savedKey(key: string) {
+      const config = await import('../src/utils/config.js');
+      vi.mocked(config.getSharedApiKey).mockReturnValue(key);
+    }
+
+    it('does not create a token when HELIUS_API_TOKEN is on the project and the saved key is not', async () => {
+      process.env.HELIUS_API_TOKEN = PROJECT_KEY;
+      await savedKey(OTHER_KEY);
+      const { getApiKey } = await import('../src/utils/helius.js');
+      const { createApiToken } = await captureHandlers();
+      const { content } = await createApiToken({});
+
+      expect(content[0].text).toContain('KEY_ALREADY_CONFIGURED');
+      expect(createApiTokenMock).not.toHaveBeenCalled();
+      expect(getApiKey()).toBe(PROJECT_KEY);
+    });
+
+    it('switches to the saved key when it is on the project and HELIUS_API_TOKEN is not', async () => {
+      process.env.HELIUS_API_TOKEN = OTHER_KEY;
+      await savedKey(PROJECT_KEY);
+      const { getApiKey } = await import('../src/utils/helius.js');
+      const { createApiToken } = await captureHandlers();
+      const { isError, content } = await createApiToken({});
+
+      expect(isError).toBeFalsy();
+      expect(createApiTokenMock).not.toHaveBeenCalled();
+      expect(getApiKey()).toBe(PROJECT_KEY);
+      expect(content[0].text).toContain('No token created');
+      expect(content[0].text).toContain('HELIUS_API_TOKEN');
+      expect(content[0].text).not.toContain(PROJECT_KEY);
+      expect(content[0].text).not.toContain(OTHER_KEY);
+    });
+
+    it('creates a token when neither is on the project', async () => {
+      createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
+      getProjectMock.mockResolvedValue({ apiKeys: [] });
+      process.env.HELIUS_API_TOKEN = OTHER_KEY;
+      await savedKey('another-saved-key-0001');
+      const { getApiKey } = await import('../src/utils/helius.js');
+      const { createApiToken } = await captureHandlers();
+      const { content } = await createApiToken({});
+
+      expect(createApiTokenMock).toHaveBeenCalled();
+      expect(getApiKey()).toBe(SECRET);
+      expect(content[0].text).toContain('It replaces the saved key `anot…0001`');
+      expect(content[0].text).toContain('takes precedence again after a restart');
+    });
+
+    it('on signup, switches to the saved key when HELIUS_API_TOKEN is from another project', async () => {
+      process.env.HELIUS_API_TOKEN = OTHER_KEY;
+      await savedKey(PROJECT_KEY);
+      const { getApiKey } = await import('../src/utils/helius.js');
+      const { signup } = await captureHandlers();
+      const { content } = await signup({ mode: 'resume', plan: 'agent' });
+
+      expect(getApiKey()).toBe(PROJECT_KEY);
+      expect(setSharedApiKeyMock).not.toHaveBeenCalled();
+      expect(content[0].text).toContain('stays configured');
+      expect(content[0].text).toContain('HELIUS_API_TOKEN');
+    });
+
+    it('on signup, keeps HELIUS_API_TOKEN when it is on the project', async () => {
+      process.env.HELIUS_API_TOKEN = PROJECT_KEY;
+      await savedKey(OTHER_KEY);
+      const { getApiKey } = await import('../src/utils/helius.js');
+      const { signup } = await captureHandlers();
+      const { content } = await signup({ mode: 'resume', plan: 'agent' });
+
+      expect(getApiKey()).toBe(PROJECT_KEY);
+      expect(content[0].text).toContain('stays configured');
+    });
   });
 
   it('replaces a saved key from another project, and says it was kept', async () => {

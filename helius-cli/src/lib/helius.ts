@@ -47,19 +47,15 @@ export async function resolveApiKey(opts: ResolveOptions = {}): Promise<string> 
   const configKey = getConfigApiKey();
   if (configKey) return configKey;
 
-  // 4. Auto-resolve from JWT (fetch first project's first API key)
+  // 4. Auto-resolve from JWT: the saved project's first key, or the first
+  //    project's when none is saved. Never another project's when one is
+  //    saved: requests would spend that project's credits.
   const jwt = getJwt();
   if (jwt) {
     try {
-      const projectId = getProjectId();
+      const projectId = getProjectId() ?? (await listProjects(jwt))[0]?.id;
       if (projectId) {
-        const project = await getProject(jwt, projectId);
-        if (project.apiKeys?.length) return project.apiKeys[0].keyId;
-      }
-      // Fallback: list projects and use first one
-      const projects = await listProjects(jwt);
-      if (projects.length > 0) {
-        const details = await getProject(jwt, projects[0].id);
+        const details = await getProject(jwt, projectId);
         if (details.apiKeys?.length) return details.apiKeys[0].keyId;
       }
     } catch {

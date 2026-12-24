@@ -24,6 +24,7 @@ const mockSetApiKey = vi.fn((key: string) => { config.apiKey = key; });
 vi.mock("./config.js", () => ({
   getApiKey: () => config.apiKey,
   setApiKey: (key: string) => mockSetApiKey(key),
+  clearApiKey: () => { delete config.apiKey; },
   getProjectId: () => config.projectId,
   setProjectId: (id: string) => { config.projectId = id; },
   SHARED_CONFIG_PATH: "/tmp/helius-test/config.json",
@@ -186,6 +187,97 @@ describe("setUpLogin: credential", () => {
     expect(await setUpLogin("jwt", {})).toMatchObject({
       credential: { status: "FAILED", error: "HTTP 500: API token creation failed" },
     });
+  });
+});
+
+describe("setUpLogin: switching projects", () => {
+  const A_KEY = "project-a-key";
+  const forbidden = () => new HeliusHttpError(403, "HTTP 403: Forbidden");
+
+  beforeEach(() => {
+    mockListProjects.mockResolvedValue([{ id: "p1", name: "A" }, { id: "p2", name: "B" }]);
+    config.projectId = "p1";
+    config.apiKey = A_KEY;
+  });
+
+  it("removes A's key when B's tokens cannot be listed and none can be created", async () => {
+    mockListApiTokens.mockRejectedValue(forbidden());
+    mockCreateApiToken.mockRejectedValue(forbidden());
+    const setup = await setUpLogin("jwt", { project: "p2" });
+    expect(setup).toMatchObject({ credential: { status: "FAILED", removed: A_KEY } });
+    expect(config).toEqual({ projectId: "p2" });
+  });
+
+  it("removes A's key when B is at its key limit", async () => {
+    mockCreateApiToken.mockRejectedValue(new HeliusHttpError(409, "HTTP 409: You have reached the max amount of keys for your plan"));
+    const setup = await setUpLogin("jwt", { project: "p2" });
+    expect(setup).toMatchObject({ credential: { status: "KEY_LIMIT", removed: A_KEY } });
+    expect(config).toEqual({ projectId: "p2" });
+  });
+
+  it("replaces A's key with a new token when B's tokens cannot be listed", async () => {
+    mockListApiTokens.mockRejectedValue(forbidden());
+    const setup = await setUpLogin("jwt", { project: "p2" });
+    expect(setup).toMatchObject({ credential: { status: "CREATED", replaced: A_KEY } });
+    expect(config).toEqual({ projectId: "p2", apiKey: SECRET });
+  });
+
+  it("keeps a saved key that is on B", async () => {
+    mockGetProject.mockResolvedValue({ apiKeys: [{ keyId: A_KEY }] });
+    expect(await setUpLogin("jwt", { project: "p2" })).toMatchObject({ credential: { status: "KEPT" } });
+    expect(config.apiKey).toBe(A_KEY);
+  });
+
+  it("with --no-api-token, removes A's key unless it is on B", async () => {
+    expect(await setUpLogin("jwt", { project: "p2", apiToken: false }))
+      .toMatchObject({ credential: { status: "SKIPPED", removed: A_KEY } });
+    expect(config.apiKey).toBeUndefined();
+    expect(mockCreateApiToken).not.toHaveBeenCalled();
+
+    config.projectId = "p1";
+    config.apiKey = A_KEY;
+    mockGetProject.mockResolvedValue({ apiKeys: [{ keyId: A_KEY }] });
+    expect(await setUpLogin("jwt", { project: "p2", apiToken: false }))
+      .toMatchObject({ credential: { status: "SKIPPED", removed: null } });
+    expect(config.apiKey).toBe(A_KEY);
+  });
+
+  it("with HELIUS_API_TOKEN set, still removes A's saved key", async () => {
+    process.env.HELIUS_API_TOKEN = "hts_env-token";
+    expect(await setUpLogin("jwt", { project: "p2" })).toMatchObject({ credential: { status: "ENV", removed: A_KEY } });
+    expect(config.apiKey).toBeUndefined();
+  });
+
+  it("without a switch, still removes a key shown to be from another project", async () => {
+    mockCreateApiToken.mockRejectedValue(new HeliusHttpError(409, "HTTP 409: max keys"));
+    expect(await setUpLogin("jwt", { project: "p1" })).toMatchObject({ credential: { status: "KEY_LIMIT", removed: A_KEY } });
+    expect(config.apiKey).toBeUndefined();
+  });
+
+  it("without a switch, keeps a key it cannot check even when setup fails", async () => {
+    mockListApiTokens.mockRejectedValue(forbidden());
+    mockGetProject.mockRejectedValueOnce(new HeliusHttpError(500, "HTTP 500: boom"));
+    expect(await setUpLogin("jwt", { project: "p1" })).toMatchObject({ credential: { status: "FAILED", removed: null } });
+    expect(config.apiKey).toBe(A_KEY);
+  });
+
+  it("reports the removed key masked, in JSON and in print", async () => {
+    mockCreateApiToken.mockRejectedValue(new HeliusHttpError(409, "HTTP 409: max keys"));
+    const setup = await setUpLogin("jwt", { project: "p2" });
+    const json = loginSetupJson(setup) as { credential: Record<string, unknown> };
+    expect(json.credential).toEqual({ status: "KEY_LIMIT", removed: true, removedKey: "proj••••" });
+
+    const out: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { out.push(a.join(" ")); });
+    try {
+      printLoginSetup(setup);
+    } finally {
+      log.mockRestore();
+    }
+    const text = out.join("\n");
+    expect(text).toContain("Removed your saved key proj••••");
+    expect(text).toContain("previousApiKey");
+    expect(text).not.toContain(A_KEY);
   });
 });
 

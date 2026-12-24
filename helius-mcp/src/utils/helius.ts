@@ -82,7 +82,7 @@ export function getApiKey(ctx?: RequestContext | null): string {
     return ctx.apiKey;
   }
 
-  const apiKey = sessionApiKey || envApiToken() || getSharedApiKey();
+  const apiKey = getActiveApiKey();
   if (!apiKey) {
     throw new NoApiKeyError(isReadOnlySurface()
       ? 'NO_API_KEY: Set the HELIUS_API_TOKEN environment variable for this MCP server and restart it'
@@ -101,11 +101,21 @@ export function getConfiguredApiKey(): string | null {
   return sessionApiKey || getSharedApiKey() || null;
 }
 
+/**
+ * The key requests use when no request context is given: this process's key,
+ * then `HELIUS_API_TOKEN`, then the shared config. Anything that asks "which
+ * key is in use?" reads it here, so it agrees with the requests. Null when
+ * there is none.
+ */
+export function getActiveApiKey(): string | null {
+  return sessionApiKey || envApiToken() || getSharedApiKey() || null;
+}
+
 export function hasApiKey(ctx?: RequestContext | null): boolean {
   if (ctx) {
     return !!ctx.apiKey;
   }
-  return !!(sessionApiKey || envApiToken() || getSharedApiKey());
+  return !!getActiveApiKey();
 }
 
 export function getHeliusClient(ctx?: RequestContext | null): HeliusClient {

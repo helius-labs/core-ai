@@ -27,6 +27,7 @@ import {
   setApiKey,
   clearApiKey,
   hasApiKey,
+  getActiveApiKey,
   getConfiguredApiKey,
   setSessionSecretKey,
   setSessionWalletAddress,
@@ -671,10 +672,19 @@ export function registerAuthTools(registry: ActionRegistry) {
         // Each token uses one of the project's key slots, and its secret is
         // shown only now. Don't make one when a key for this project is set.
         const envToken = envApiToken();
-        const existing = getConfiguredApiKey() ?? envToken ?? null;
-        if (existing && (await keyIsOnProject(jwt, project.id, existing)) !== false) {
+        const found = await configuredKeyForProject(jwt, project.id);
+        if (found?.overriddenByEnv) {
+          setApiKey(found.key);
+          return mcpText(
+            `**No token created**\n\n` +
+              `- **Project ID:** \`${project.id}\`\n` +
+              renderConfiguredKey(found.key) + '\n' +
+              `Your saved key is on this project, so this session now uses it. All Helius tools are ready to use. ${ENV_OVERRIDES_SAVED_KEY}`,
+          );
+        }
+        if (found) {
           return mcpError(
-            `A key for this project is already configured (\`${maskKeyId(existing)}\`), so no token was created. Helius tools are ready to use.`,
+            `A key for this project is already configured (\`${maskKeyId(found.key)}\`), so no token was created. Helius tools are ready to use.`,
             {
               type: 'VALIDATION',
               code: 'KEY_ALREADY_CONFIGURED',
@@ -684,6 +694,7 @@ export function registerAuthTools(registry: ActionRegistry) {
           );
         }
 
+        const previous = getConfiguredApiKey();
         let token;
         try {
           token = await createApiToken(jwt, project.id, defaultTokenDescription());
@@ -704,8 +715,9 @@ export function registerAuthTools(registry: ActionRegistry) {
           ? fullKeyLocation({ token: true })
           : `It could not be saved to \`${SHARED_CONFIG_PATH}\`, so it works only until this server restarts, and its secret cannot be shown again. `
             + 'For a lasting setup, have the user run `npx helius-cli@latest login` in their terminal, and disable this token at https://dashboard.helius.dev/api-keys.';
-        const replaced = existing && existing !== envToken
-          ? `It replaces the saved key \`${maskKeyId(existing)}\`, which is not on this project${saved ? `; that key is kept as \`previousApiKey\` in \`${SHARED_CONFIG_PATH}\`` : ''}. `
+        // configuredKeyForProject found no key for this project, so a saved key here is from another one.
+        const replaced = previous
+          ? `It replaces the saved key \`${maskKeyId(previous)}\`, which is not on this project${saved ? `; that key is kept as \`previousApiKey\` in \`${SHARED_CONFIG_PATH}\`` : ''}. `
           : '';
         const envNote = envToken
           ? 'The `HELIUS_API_TOKEN` environment variable takes precedence again after a restart; update it to keep using this token. '
@@ -1030,9 +1042,10 @@ async function handleResumeSignup() {
 /**
  * Configure a key for the project signup finished on, and describe it.
  *
- * A saved key that is on the project stays, even when the project has a
+ * A configured key that is on the project stays, even when the project has a
  * classic key of its own: it may be an API token whose secret exists only in
- * local config. One that cannot be checked stays too. A key shown to be from
+ * local config. One that cannot be checked stays too. Keys are checked in the
+ * order requests use them (`configuredKeyForProject`). A key shown to be from
  * another account gives way to the project's key, or is cleared when there is
  * none, so tools stop billing that account.
  */
@@ -1042,17 +1055,20 @@ async function configureSignupKey(
   projectKey: string | null,
   { withRpc = false } = {},
 ): Promise<string> {
-  const saved = getConfiguredApiKey();
-  if (saved && (await keyIsOnProject(jwt, projectId, saved)) !== false) {
+  const found = await configuredKeyForProject(jwt, projectId);
+  if (found) {
+    if (found.overriddenByEnv) setApiKey(found.key);
     return (
       `- **Project ID:** \`${projectId}\`\n` +
-      renderConfiguredKey(saved, { withRpc }) + '\n' +
-      `Your saved key is on this project, so it stays configured. All Helius tools are ready to use. ` +
-      fullKeyLocation({ token: saved.startsWith('hts_') })
+      renderConfiguredKey(found.key, { withRpc }) + '\n' +
+      `Your configured key is on this project, so it stays configured. All Helius tools are ready to use. ` +
+      (found.overriddenByEnv ? `${ENV_OVERRIDES_SAVED_KEY} ` : '') +
+      fullKeyLocation({ token: found.key.startsWith('hts_') })
     );
   }
+  // No configured key is on this project, so a saved one is from another.
   if (!projectKey) {
-    if (saved) clearSavedApiKey();
+    if (getConfiguredApiKey()) clearSavedApiKey();
     return renderProjectWithoutKey(projectId);
   }
   setApiKey(projectKey);
@@ -1060,9 +1076,41 @@ async function configureSignupKey(
   return (
     `- **Project ID:** \`${projectId}\`\n` +
     renderConfiguredKey(projectKey, { withRpc }) + '\n' +
-    `API key configured for this session. All Helius tools are ready to use. ${fullKeyLocation()}`
+    `API key configured for this session. All Helius tools are ready to use. ` +
+    (envApiToken() ? `${ENV_TAKES_PRECEDENCE_AFTER_RESTART} ` : '') +
+    fullKeyLocation()
   );
 }
+
+/**
+ * A configured key that belongs to the project, looked for in the order
+ * requests use keys (`getActiveApiKey`), so a check never passes on a key the
+ * requests do not send. When the key in use is from another project only
+ * because `HELIUS_API_TOKEN` outranks the saved key, the saved key is
+ * returned with `overriddenByEnv`, for the caller to switch this session to.
+ * A key that cannot be checked counts as the project's: replacing it could
+ * break a setup that works.
+ */
+async function configuredKeyForProject(
+  jwt: string,
+  projectId: string,
+): Promise<{ key: string; overriddenByEnv: boolean } | null> {
+  const active = getActiveApiKey();
+  if (!active) return null;
+  if ((await keyIsOnProject(jwt, projectId, active)) !== false) return { key: active, overriddenByEnv: false };
+  const saved = getConfiguredApiKey();
+  if (saved && saved !== active && (await keyIsOnProject(jwt, projectId, saved)) !== false) {
+    return { key: saved, overriddenByEnv: true };
+  }
+  return null;
+}
+
+const ENV_OVERRIDES_SAVED_KEY =
+  'The `HELIUS_API_TOKEN` environment variable holds a key from another project, and it takes precedence again after a restart; '
+  + 'remove it from this server\'s config, or set it to this key.';
+
+const ENV_TAKES_PRECEDENCE_AFTER_RESTART =
+  'The `HELIUS_API_TOKEN` environment variable takes precedence again after a restart; update it to keep using this key.';
 
 /** Whether `key` is one of the project's keys or tokens; undefined when that cannot be read. */
 async function keyIsOnProject(jwt: string, projectId: string, key: string): Promise<boolean | undefined> {
