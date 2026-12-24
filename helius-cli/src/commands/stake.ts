@@ -2,7 +2,7 @@ import chalk from "chalk";
 import { address, createKeyPairSignerFromBytes, createNoopSigner, type Address, type KeyPairSigner } from "@solana/kit";
 import { setupClient, type ResolveOptions } from "../lib/helius.js";
 import { formatSol } from "../lib/formatters.js";
-import { outputJson, exitWithError, handleCommandError, createSpinner, withRetry, confirmDestructive, type OutputOptions, type RetryOptions } from "../lib/output.js";
+import { outputJson, jsonReplacer, exitWithError, handleCommandError, createSpinner, withRetry, confirmDestructive, type OutputOptions, type RetryOptions } from "../lib/output.js";
 import { validateAddress } from "../lib/validation.js";
 import { loadKeypairFromFile } from "../lib/wallet.js";
 
@@ -122,7 +122,7 @@ export async function stakeAccountsCommand(wallet: string, options: StakeOptions
       return;
     }
     for (const a of accounts) {
-      console.log(`  ${chalk.cyan(typeof a === "string" ? a : JSON.stringify(a))}`);
+      console.log(`  ${chalk.cyan(typeof a === "string" ? a : JSON.stringify(a, jsonReplacer))}`);
     }
   } catch (error) {
     handleCommandError(error, options, spinner);

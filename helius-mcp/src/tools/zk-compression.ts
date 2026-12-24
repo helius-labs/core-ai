@@ -3,11 +3,8 @@ import type { ActionRegistry } from '../router/action-registry.js';
 import { getHeliusClient, hasApiKey } from '../utils/helius.js';
 import { noApiKeyResponse } from './shared.js';
 import { mcpText, handleToolError, addressError, missingParamError } from '../utils/errors.js';
-import { formatSol, formatAddress } from '../utils/formatters.js';
+import { formatSol, formatAddress, bigintReplacer } from '../utils/formatters.js';
 import { contextFromExtra } from '../utils/request-context.js';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const bigintReplacer = (_: string, v: any) => typeof v === 'bigint' ? Number(v) : v;
 
 export function registerZkCompressionTools(registry: ActionRegistry) {
 
