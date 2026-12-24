@@ -72,6 +72,8 @@ export interface PendingCredits extends PendingPaymentBase {
 interface Config {
   jwt?: string;
   apiKey?: string;
+  /** The key `apiKey` last held, kept when it is replaced or cleared: a token's secret cannot be fetched again. */
+  previousApiKey?: string;
   network?: "mainnet" | "devnet";
   projectId?: string;
   owsWallet?: string;
@@ -101,6 +103,7 @@ function recoverConfig(raw: string): Config {
   const patterns: { key: keyof Config; regex: RegExp }[] = [
     { key: "jwt", regex: /"jwt"\s*:\s*"([^"]+)"/ },
     { key: "apiKey", regex: /"apiKey"\s*:\s*"([^"]+)"/ },
+    { key: "previousApiKey", regex: /"previousApiKey"\s*:\s*"([^"]+)"/ },
     { key: "network", regex: /"network"\s*:\s*"(mainnet|devnet)"/ },
     { key: "projectId", regex: /"projectId"\s*:\s*"([^"]+)"/ },
     { key: "owsWallet", regex: /"owsWallet"\s*:\s*"([^"]+)"/ },
@@ -206,14 +209,24 @@ export function getApiKey(): string | undefined {
 
 export function setApiKey(apiKey: string): void {
   const config = load();
+  keepPreviousApiKey(config, apiKey);
   config.apiKey = apiKey;
   save(config);
 }
 
 export function clearApiKey(): void {
   const config = load();
+  keepPreviousApiKey(config);
   delete config.apiKey;
   save(config);
+}
+
+/**
+ * Keep the key about to be replaced. An API token's secret is shown only when
+ * it is created, so a token overwritten here would otherwise be gone for good.
+ */
+function keepPreviousApiKey(config: Config, next?: string): void {
+  if (config.apiKey && config.apiKey !== next) config.previousApiKey = config.apiKey;
 }
 
 export function getNetwork(): "mainnet" | "devnet" {
@@ -228,6 +241,26 @@ export function setNetwork(network: "mainnet" | "devnet"): void {
 
 export function getProjectId(): string | undefined {
   return load().projectId;
+}
+
+/**
+ * The project a command acts on when none is given: the one `helius login` or
+ * signup saved, when it is in this list, else the first. Callers that refuse
+ * to guess among several projects use `savedProjectIn` instead.
+ */
+export function selectProject<T extends { id: string }>(projects: T[]): T {
+  return pickProject(projects, getProjectId());
+}
+
+/** The saved project, when it is in this list. */
+export function savedProjectIn<T extends { id: string }>(projects: T[]): T | undefined {
+  const saved = getProjectId();
+  return saved ? projects.find((p) => p.id === saved) : undefined;
+}
+
+/** `selectProject`'s rule, apart from the config file. */
+export function pickProject<T extends { id: string }>(projects: T[], savedId: string | undefined): T {
+  return (savedId ? projects.find((p) => p.id === savedId) : undefined) ?? projects[0];
 }
 
 export function setProjectId(projectId: string): void {

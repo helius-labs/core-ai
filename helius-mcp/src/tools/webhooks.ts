@@ -28,7 +28,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
     {},
     async (_args, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const webhooks = await helius.webhooks.getAll();
@@ -64,7 +64,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
     },
     async ({ webhookID }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const webhook = await helius.webhooks.get(webhookID);
@@ -109,7 +109,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
     },
     async ({ webhookURL, webhookType, accountAddresses, transactionTypes }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const err = validateEnum(webhookType, ['enhanced', 'raw', 'discord'], 'Create Webhook Error', 'webhook type');
       if (err) return err;
       if (transactionTypes) {
@@ -152,7 +152,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
     },
     async ({ webhookID, webhookURL, webhookType, accountAddresses, transactionTypes }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (webhookType) {
         const err = validateEnum(webhookType, ['enhanced', 'raw', 'discord'], 'Update Webhook Error', 'webhook type');
         if (err) return err;
@@ -202,7 +202,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
     },
     async ({ webhookID }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         await helius.webhooks.delete(webhookID);
@@ -226,7 +226,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
     },
     async ({ webhookID, active }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const webhook = await helius.webhooks.toggle(webhookID, active);

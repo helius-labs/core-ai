@@ -307,7 +307,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ tags, ringProgramId, ...history }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'Encrypted UTXOs by View Tag';
 
       if (!tags?.length && !ringProgramId) {
@@ -359,7 +359,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ tags, ringProgramId, ...history }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'Shielded Transactions by View Tag';
 
       if (!tags?.length && !ringProgramId) {
@@ -392,7 +392,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ nullifiers, ...history }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'Shielded Transactions by Nullifier';
 
       const call = await callIndexer<RawHistoryPage>(
@@ -415,7 +415,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ signature }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'Shielded Transaction';
 
       const call = await callIndexer<{ context: IndexerContext; transactions: Array<{ eventIndex: number; transaction: ShieldedTransaction }> }>(
@@ -451,7 +451,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ treeAccount, leaves }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'UTXO Merkle Proofs';
 
       const call = await callIndexer<{ context: IndexerContext; proofs: MerkleProof[] }>('getMerkleProofs', { treeAccount, leaves }, ctx, title);
@@ -479,7 +479,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ treeAccount, leaves }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'Nullifier Non-Inclusion Proofs';
 
       const call = await callIndexer<{ context: IndexerContext; proofs: NonInclusionProof[] }>('getNonInclusionProofs', { treeAccount, leaves }, ctx, title);
@@ -507,7 +507,7 @@ export function registerPrivacyTools(registry: ActionRegistry) {
     },
     async ({ owners }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const title = 'Privacy User Records';
 
       const call = await callIndexer<{ context: IndexerContext; records: Array<UserRecord | null> }>('getUserRecords', { owners }, ctx, title);

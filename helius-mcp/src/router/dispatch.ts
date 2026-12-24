@@ -6,6 +6,7 @@ import { getRouterContext } from './context.js';
 import type { RoutedPublicToolName } from './action-groups.js';
 import { ACTION_NAME_SET, type ActionName } from './actions.js';
 import { resolveRoutedAction, type ActionResolution } from './action-resolution.js';
+import { DEPRECATED_ACTIONS, deprecationNotice, logDeprecatedAction } from './deprecated-actions.js';
 import { ACTION_REQUIRED_PARAMS } from './required-params.js';
 import type { TelemetryPayload } from './telemetry.js';
 import { sendFeedbackEvent } from '../utils/feedback.js';
@@ -297,10 +298,25 @@ export async function dispatchRoutedTool(
   surface: Surface = 'full',
   telemetry?: TelemetryPayload,
 ): Promise<RouterResponse> {
-  const requested = params.action;
-  if (typeof requested !== 'string' || requested === '') {
+  if (typeof params.action !== 'string' || params.action === '') {
     return mcpErrorCompact('Missing required "action" field.', { code: 'MISSING_ACTION' });
   }
+
+  // A renamed action runs as its new name, with a notice (see deprecated-actions.ts).
+  const deprecatedName = Object.hasOwn(DEPRECATED_ACTIONS, params.action) ? params.action : undefined;
+  if (deprecatedName) {
+    const response = await dispatchRoutedTool(
+      publicTool,
+      { ...params, action: DEPRECATED_ACTIONS[deprecatedName] },
+      extra,
+      surface,
+      telemetry,
+    );
+    const action = DEPRECATED_ACTIONS[deprecatedName];
+    logDeprecatedAction(deprecatedName, action);
+    return { ...response, content: [...response.content, { type: 'text', text: deprecationNotice(deprecatedName, action) }] };
+  }
+  const requested = params.action;
 
   // An action this surface removes gets the surface's refusal, whichever tool
   // it was sent to, rather than a suggestion.

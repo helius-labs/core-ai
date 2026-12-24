@@ -525,7 +525,7 @@ async function provisionAndEmit(
 
   saveApiKey(apiKey);
   setProjectId(projectId);
-  // `helius apikeys create` uses the top-level session.
+  // `helius apitokens create` uses the top-level session.
   setJwt(stored.jwt);
 
   // Backfill txSignature from the backend for browser-pay flows where the
@@ -572,9 +572,9 @@ async function provisionAndEmit(
   }
 }
 
-const CREATE_KEY_COMMAND = "helius apikeys create";
+const CREATE_KEY_COMMAND = "helius apitokens create";
 
-/** Clears a key left from another account, so `helius apikeys create` saves the new one. */
+/** Clears a key left from another account, so `helius apitokens create` saves the new one. */
 function saveApiKey(apiKey: string | null): void {
   if (apiKey) {
     setApiKey(apiKey);

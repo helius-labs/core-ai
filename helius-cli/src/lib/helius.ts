@@ -2,6 +2,7 @@ import { createHelius, type HeliusClient } from "helius-sdk";
 import { getApiKey as getConfigApiKey, getNetwork as getConfigNetwork, getJwt, getProjectId } from "./config.js";
 import { listProjects, getProject } from "./api.js";
 import { registerHttpErrorClass, debug, maskKey } from "./output.js";
+import { envApiToken } from "./deprecations.js";
 
 /**
  * Thrown by restRequest() on non-2xx responses
@@ -23,37 +24,38 @@ let cachedClientKey: string | null = null;
 let cachedClientNetwork: string | null = null;
 
 export interface ResolveOptions {
+  apiToken?: string | boolean;
+  /** Deprecated `--api-key`; bin/helius.ts warns when it is used. */
   apiKey?: string;
   network?: string;
 }
 
 /**
- * Resolve an API key from: CLI flag > env var > config file > auto-resolve from JWT
+ * Resolve an API token (or classic key) from: CLI flag > env var > config file > auto-resolve from JWT
  */
 export async function resolveApiKey(opts: ResolveOptions = {}): Promise<string> {
   // 1. CLI flag
+  // `login --no-api-token` shares the option name, as a boolean.
+  if (typeof opts.apiToken === "string" && opts.apiToken) return opts.apiToken;
   if (opts.apiKey) return opts.apiKey;
 
   // 2. Environment variable
-  if (process.env.HELIUS_API_KEY) return process.env.HELIUS_API_KEY;
+  const envToken = envApiToken();
+  if (envToken) return envToken;
 
   // 3. Config file (~/.helius/config.json)
   const configKey = getConfigApiKey();
   if (configKey) return configKey;
 
-  // 4. Auto-resolve from JWT (fetch first project's first API key)
+  // 4. Auto-resolve from JWT: the saved project's first key, or the first
+  //    project's when none is saved. Never another project's when one is
+  //    saved: requests would spend that project's credits.
   const jwt = getJwt();
   if (jwt) {
     try {
-      const projectId = getProjectId();
+      const projectId = getProjectId() ?? (await listProjects(jwt))[0]?.id;
       if (projectId) {
-        const project = await getProject(jwt, projectId);
-        if (project.apiKeys?.length) return project.apiKeys[0].keyId;
-      }
-      // Fallback: list projects and use first one
-      const projects = await listProjects(jwt);
-      if (projects.length > 0) {
-        const details = await getProject(jwt, projects[0].id);
+        const details = await getProject(jwt, projectId);
         if (details.apiKeys?.length) return details.apiKeys[0].keyId;
       }
     } catch {
@@ -62,10 +64,11 @@ export async function resolveApiKey(opts: ResolveOptions = {}): Promise<string> 
   }
 
   throw new Error(
-    "No API key found. Create one with `helius apikeys create`, or set one with:\n" +
-    "  helius config set-api-key <key>\n" +
-    "  --api-key <key> flag\n" +
-    "  HELIUS_API_KEY environment variable"
+    "No API token found. Run `helius login` to sign in and set one up, or `helius apitokens create`\n" +
+    "if you are already signed in. Or set one with:\n" +
+    "  helius config set-api-token <token>\n" +
+    "  --api-token <token> flag\n" +
+    "  HELIUS_API_TOKEN environment variable"
   );
 }
 

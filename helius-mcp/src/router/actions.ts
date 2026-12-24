@@ -1,10 +1,10 @@
 export const HELIUS_ACCOUNT_ACTIONS = [
   'getStarted',
-  'setHeliusApiKey',
+  'setHeliusApiToken',
   'generateKeypair',
   'signup',
   'getAccountStatus',
-  'createApiKey',
+  'createApiToken',
   'getAccountPlan',
   'getHeliusPlanInfo',
   'compareHeliusPlans',

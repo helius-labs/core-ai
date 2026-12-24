@@ -16,7 +16,7 @@ export function registerBlockTools(registry: ActionRegistry) {
     },
     async ({ slot, transactionDetails }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       const err = validateEnum(transactionDetails, ['none', 'signatures', 'full'], 'Block Error', 'transactionDetails');
       if (err) return err;

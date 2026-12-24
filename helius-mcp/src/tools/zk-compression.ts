@@ -22,7 +22,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ address, hash }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (!address && !hash) {
         return missingParamError('getCompressedAccount', 'Provide at least one of `address` or `hash`.');
       }
@@ -69,7 +69,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ owner, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedAccountsByOwner({
@@ -111,7 +111,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ addresses, hashes }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (!addresses?.length && !hashes?.length) {
         return missingParamError('getMultipleCompressedAccounts', 'Provide at least one of `addresses` or `hashes`.');
       }
@@ -155,7 +155,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ address, hash }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (!address && !hash) {
         return missingParamError('getCompressedBalance', 'Provide at least one of `address` or `hash`.');
       }
@@ -184,7 +184,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ owner }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedBalanceByOwner({ owner });
@@ -210,7 +210,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ mint, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedMintTokenHolders({
@@ -251,7 +251,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ address, hash }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (!address && !hash) {
         return missingParamError('getCompressedTokenAccountBalance', 'Provide at least one of `address` or `hash`.');
       }
@@ -282,7 +282,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ owner, mint, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedTokenAccountsByOwner({
@@ -329,7 +329,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ delegate, mint, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedTokenAccountsByDelegate({
@@ -376,7 +376,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ owner, mint, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedTokenBalancesByOwnerV2({
@@ -419,7 +419,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ hash }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressedAccountProof({ hash });
@@ -451,7 +451,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ hashes }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         // SDK takes a bare string[] for this method
@@ -485,7 +485,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ addresses }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         // SDK takes a bare AddressWithTree[] for this method
@@ -518,7 +518,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ hash }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressionSignaturesForAccount({ hash });
@@ -554,7 +554,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ address, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressionSignaturesForAddress({
@@ -598,7 +598,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ owner, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressionSignaturesForOwner({
@@ -642,7 +642,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ owner, cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getCompressionSignaturesForTokenOwner({
@@ -685,7 +685,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getLatestCompressionSignatures({
@@ -725,7 +725,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ cursor, limit }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getLatestNonVotingSignatures({
@@ -765,7 +765,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ signature }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getTransactionWithCompressionInfo({ signature });
@@ -821,7 +821,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     },
     async ({ hashes, newAddressesWithTrees }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (!hashes?.length && !newAddressesWithTrees?.length) {
         return missingParamError('getValidityProof', 'Provide at least one of `hashes` or `newAddressesWithTrees`.');
       }
@@ -860,7 +860,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     {},
     async (_args, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getIndexerHealth();
@@ -877,7 +877,7 @@ export function registerZkCompressionTools(registry: ActionRegistry) {
     {},
     async (_args, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const result = await helius.zk.getIndexerSlot();

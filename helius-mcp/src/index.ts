@@ -6,6 +6,7 @@ import { READ_ONLY_FLAG, resolveSurface } from './router/surface.js';
 import { setApiKey, setSessionSecretKey, setSessionWalletAddress } from './utils/helius.js';
 import { getSharedApiKey, loadKeypairFromDisk } from './utils/config.js';
 import { isSharedCredentialMode } from './utils/runtime.js';
+import { envApiToken } from './utils/env-token.js';
 import { captureWalletAddress } from './utils/feedback.js';
 import { loadKeypair } from 'helius-sdk/auth/loadKeypair';
 import { getAddress } from 'helius-sdk/auth/getAddress';
@@ -23,20 +24,21 @@ async function main() {
   if (isSharedCredentialMode()) {
     // Fail at deploy time rather than answering every request with NO_API_KEY,
     // which looks like a healthy server serving errors.
-    if (!process.env.HELIUS_API_KEY) {
+    if (!envApiToken()) {
       console.error(
-        'HELIUS_MCP_SHARED_CREDENTIAL is set but HELIUS_API_KEY is missing. '
-        + 'A shared-credential deployment must be given its key via the environment.',
+        'HELIUS_MCP_SHARED_CREDENTIAL is set but HELIUS_API_TOKEN is missing. '
+        + 'A shared-credential deployment must be given its token via the environment.',
       );
       process.exit(1);
     }
 
-    // getApiKey() already resolves HELIUS_API_KEY, so there is nothing to seed.
+    // getApiKey() already resolves HELIUS_API_TOKEN, so there is nothing to seed.
     // Deliberately no keypair: a server acting for many callers must not hold a
     // signing key, and the tools that would use one are off this surface.
   } else {
-    if (process.env.HELIUS_API_KEY) {
-      setApiKey(process.env.HELIUS_API_KEY);
+    const envToken = envApiToken();
+    if (envToken) {
+      setApiKey(envToken);
     } else {
       const sharedKey = getSharedApiKey();
       if (sharedKey) {

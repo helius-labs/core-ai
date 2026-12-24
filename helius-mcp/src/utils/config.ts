@@ -9,6 +9,8 @@ export const KEYPAIR_PATH = path.join(CONFIG_DIR, "keypair.json");
 
 interface HeliusConfig {
   apiKey?: string;
+  /** The key `apiKey` last held, kept when it is replaced or cleared: a token's secret cannot be fetched again. */
+  previousApiKey?: string;
   jwt?: string;
   network?: string;
   projectId?: string;
@@ -41,6 +43,7 @@ function recoverPartialConfig(raw: string): HeliusConfig {
   const patterns: { key: keyof HeliusConfig; regex: RegExp }[] = [
     { key: "jwt", regex: /"jwt"\s*:\s*"([^"]+)"/ },
     { key: "apiKey", regex: /"apiKey"\s*:\s*"([^"]+)"/ },
+    { key: "previousApiKey", regex: /"previousApiKey"\s*:\s*"([^"]+)"/ },
     {
       key: "network",
       regex: /"network"\s*:\s*"(mainnet|mainnet-beta|devnet)"/,
@@ -111,7 +114,7 @@ export function loadConfig(): HeliusConfig {
   }
 
   // Self-heal installs written before saveConfig locked permissions down. Every
-  // saveConfig caller is an explicit user action (login, signup, set-api-key), so
+  // saveConfig caller is an explicit user action (login, signup, set-api-token), so
   // a user who set up once and only makes read calls would otherwise keep a
   // world-readable JWT indefinitely. One stat per load; chmod only when loose.
   try {
@@ -168,14 +171,25 @@ export function getSharedApiKey(): string | undefined {
 
 export function setSharedApiKey(apiKey: string): void {
   const config = loadConfig();
+  keepPreviousApiKey(config, apiKey);
   config.apiKey = apiKey;
   saveConfig(config);
 }
 
 export function clearSharedApiKey(): void {
   const config = loadConfig();
+  keepPreviousApiKey(config);
   delete config.apiKey;
   saveConfig(config);
+}
+
+/**
+ * Keep the key about to be replaced, as helius-cli does. An API token's secret
+ * is shown only when it is created, so a token overwritten here would
+ * otherwise be gone for good.
+ */
+function keepPreviousApiKey(config: HeliusConfig, next?: string): void {
+  if (config.apiKey && config.apiKey !== next) config.previousApiKey = config.apiKey;
 }
 
 /**
@@ -194,6 +208,36 @@ export function getJwt(ctx?: RequestContext | null): string | undefined {
     return undefined;
   }
   return loadConfig().jwt;
+}
+
+/**
+ * Whether a JWT's `exp` has passed. Read without verifying the signature: it
+ * only decides which guidance to give, never what the caller may do. A token
+ * that cannot be read counts as live, so the API gets to answer for it.
+ */
+export function isJwtExpired(jwt: string, now = Date.now()): boolean {
+  try {
+    const payload = JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    return typeof payload?.exp === 'number' && payload.exp * 1000 <= now;
+  } catch {
+    return false;
+  }
+}
+
+/** The project `helius login` (or CLI signup) chose, if any. */
+export function getSavedProjectId(): string | undefined {
+  return loadConfig().projectId;
+}
+
+/**
+ * The project these tools act on: the one `helius login` saved, when it is on
+ * this account, else the first. Login saved its key or token there too, so
+ * status, plan, upgrades, credits and new keys all land on the project the
+ * user picked.
+ */
+export function selectProject<T extends { id: string }>(projects: T[]): T {
+  const saved = getSavedProjectId();
+  return (saved ? projects.find((p) => p.id === saved) : undefined) ?? projects[0];
 }
 
 export function setJwt(jwt: string): void {

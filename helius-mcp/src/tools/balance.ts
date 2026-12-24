@@ -17,7 +17,7 @@ export function registerBalanceTools(registry: ActionRegistry) {
     },
     async ({ address }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       try {
         const helius = getHeliusClient(ctx);
         const balance = await helius.getBalance(toAddress(address));
@@ -41,7 +41,7 @@ export function registerBalanceTools(registry: ActionRegistry) {
     },
     async ({ address }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       type Asset = {

@@ -369,7 +369,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
     },
     async ({ signatures, showRaw }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       // Validate signature formats before hitting the API
@@ -652,7 +652,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
     },
     async ({ transaction, sigVerify, replaceRecentBlockhash, commitment, addresses }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       if (typeof transaction !== 'string' || transaction.trim().length === 0) {
         return mcpError('A base64-encoded transaction string is required.', {
@@ -775,7 +775,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
     },
     async ({ address, mode, limit, sortOrder, before, until, paginationToken, transactionDetails, status, tokenAccounts, blockTimeGte, blockTimeLte, slotGte, slotLte }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       let err;
@@ -1116,7 +1116,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
     },
     async ({ address, programs, mints, returnShape, limit, maxScannedTransactions, sortOrder, status, tokenAccounts, blockTimeGte, blockTimeLte, slotGte, slotLte, paginationToken }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       if (getNetwork(ctx) === 'devnet') {
         return mcpError(`**${SCAN_TITLE}**\n\nScan is part of the Parsed Events API, which serves mainnet only.`, {
@@ -1245,7 +1245,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
       topLevelInstruction,
     }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const helius = getHeliusClient(ctx);
 
       let err;

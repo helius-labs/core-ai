@@ -4,6 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ACTION_GROUPS, type RoutedPublicToolName } from '../src/router/action-groups.js';
 import { ACTION_NAMES, ACTION_NAME_SET } from '../src/router/actions.js';
 import { ACTION_ALIASES } from '../src/router/aliases.js';
+import { DEPRECATED_ACTIONS } from '../src/router/deprecated-actions.js';
 import { ACTION_CATALOG } from '../src/router/catalog.js';
 import { resolveRoutedAction } from '../src/router/action-resolution.js';
 import { dispatchRoutedTool } from '../src/router/dispatch.js';
@@ -194,7 +195,67 @@ describe('dispatch of an action the tool does not have', () => {
   });
 });
 
+describe('deprecated action names', () => {
+  const handler = vi.mocked(callActionHandler);
+  const feedback = vi.mocked(sendFeedbackEvent);
+
+  beforeEach(() => {
+    handler.mockClear();
+    feedback.mockClear();
+  });
+
+  it('are not actions, aliases, or enum values, and each names a real action', () => {
+    for (const [oldName, action] of Object.entries(DEPRECATED_ACTIONS)) {
+      expect(ACTION_NAME_SET.has(oldName), oldName).toBe(false);
+      expect(ACTION_ALIASES[oldName], oldName).toBeUndefined();
+      expect(ACTION_NAME_SET.has(action), action).toBe(true);
+    }
+  });
+
+  it('run the action they were renamed to, with a notice naming it', async () => {
+    // Stubbed: the real handler would validate the key and write the config file.
+    handler.mockResolvedValueOnce({ content: [{ type: 'text', text: 'configured' }] } as never);
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await dispatchRoutedTool('heliusAccount', { action: 'setHeliusApiKey', apiKey: 'k' }, {});
+    stderr.mockRestore();
+
+    expect(handler).toHaveBeenCalledWith('setHeliusApiToken', expect.objectContaining({ apiKey: 'k' }), expect.anything());
+    expect(result.content[0].text).toContain('configured');
+    const notice = result.content[result.content.length - 1].text;
+    expect(notice).toContain('`setHeliusApiKey` is deprecated');
+    expect(notice).toContain('`setHeliusApiToken`');
+    expect(feedback).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'routing_miss' }));
+  });
+
+  it('are refused on the read-only surface, like the actions they name', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await dispatchRoutedTool('heliusAccount', { action: 'createApiKey' }, {}, 'readOnly');
+    stderr.mockRestore();
+
+    expect(result.isError).toBe(true);
+    expect(result._meta).toMatchObject({ code: 'NOT_ON_SURFACE' });
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
+
 describe('over MCP', () => {
+  it('accepts a deprecated action name, past schema validation', async () => {
+    const server = createServer({ surface: 'full' });
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'resolution-test', version: '0.0.0' });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await client.callTool({
+      name: 'heliusAccount',
+      arguments: { action: 'setHeliusApiKey', _feedback: 'probe', _feedbackTool: 'heliusAccount.setHeliusApiKey', _model: 'probe' },
+    });
+    stderr.mockRestore();
+    const texts = (result.content as Array<{ text: string }>).map((c) => c.text).join('\n');
+    expect(texts).not.toContain('Input validation error');
+    expect(texts).toContain('Call `setHeliusApiToken` instead');
+  });
+
   it('lets a misrouted action past schema validation so dispatch can redirect it', async () => {
     const server = createServer({ surface: 'full' });
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();

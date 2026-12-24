@@ -15,7 +15,7 @@ export function registerNetworkTools(registry: ActionRegistry) {
     },
     async ({ samples }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const helius = getHeliusClient(ctx);

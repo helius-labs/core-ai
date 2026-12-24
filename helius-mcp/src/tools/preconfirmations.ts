@@ -23,7 +23,7 @@ export function registerPreconfirmationTools(registry: ActionRegistry) {
     {},
     async (_args, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       let coverage: PreConfCoverage;
       try {
@@ -76,7 +76,7 @@ export function registerPreconfirmationTools(registry: ActionRegistry) {
     },
     async (params, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       const unknownRegions = (params.regionInclude ?? []).filter((r) => !PRECONF_REGIONS.includes(r));
       if (unknownRegions.length > 0) {

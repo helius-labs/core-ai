@@ -29,15 +29,25 @@ Or if you're using Claude Code:
 claude mcp add helius npx helius-mcp@latest
 ```
 
-### 2. Configure your API key
+### 2. Configure your API token
 
-**If you already have a Helius API key:**
+**If you already have a Helius API token (or a classic API key):**
 
 ```bash
-export HELIUS_API_KEY=your-api-key
+export HELIUS_API_TOKEN=your-api-token
 ```
 
-Or set it from your AI assistant by calling the `setHeliusApiKey` tool.
+Or set it from your AI assistant with the `setHeliusApiToken` action.
+
+`HELIUS_API_KEY`, `setHeliusApiKey`, and `createApiKey` still work until the next major release, as deprecated names for `HELIUS_API_TOKEN`, `setHeliusApiToken`, and `createApiToken`. The server logs a warning on stderr, and a deprecated action's result ends with a note naming its replacement.
+
+**If you have a Helius account but no key at hand:**
+
+```bash
+npx helius-cli@latest login
+```
+
+Login signs you in through the browser, lets you choose a project, and saves a key or API token for it to `~/.helius/config.json`. The MCP reads that file on every call, so its tools work right away, with no restart.
 
 **If you need a new account:**
 
@@ -46,7 +56,7 @@ The MCP includes a `signup` tool with three modes:
 1. Call the `generateKeypair` tool — it creates a Solana wallet and returns the address
 2. Call `signup` with `mode: "link"` — returns a `paymentUrl` (e.g. `https://dashboard.helius.dev/pay/<id>`) you open in any browser to pay with any wallet
 3. After paying in the browser, call `signup` with `mode: "resume"` — finishes signup
-4. New projects start with no API key: call `createApiKey` to create one and configure it automatically
+4. New projects start with no API token: call `createApiToken` to create one and configure it automatically
 5. Or skip the browser: call `signup` with `mode: "autopay"` to pay USDC from the local keypair (wallet must hold ~0.001 SOL + the plan amount in USDC)
 
 > **All paid plans:** `signup` and `upgradePlan` require `email`, `firstName`, and `lastName` for new signups (every plan, including Agent).
@@ -58,7 +68,7 @@ npx helius-cli@latest keygen                  # Generate keypair
 npx helius-cli@latest signup --plan agent     # Print hosted payment link
 # (pay in browser, then:)
 npx helius-cli@latest signup --resume         # Finalize account
-npx helius-cli@latest apikeys create          # Create your first API key
+npx helius-cli@latest apitokens create        # Create your first API token
 # Or autopay USDC from the local keypair:
 npx helius-cli@latest signup --plan agent --pay
 ```
@@ -121,7 +131,7 @@ Start the server with `--read-only`, or set `HELIUS_MCP_READ_ONLY=1`, to serve o
 claude mcp add helius-read-only -- npx helius-mcp@latest --read-only
 ```
 
-The read-only server lists 10 tools: `heliusWrite` is removed, and every other tool lists only its read actions. That rules out transfers, staking, webhook create/update/delete, `setHeliusApiKey`, `generateKeypair`, `signup`, `createApiKey`, and billing. `recommendStack` stays, without its `remember` option. Every tool is annotated `readOnlyHint: true`. Configure the API key with `HELIUS_API_KEY`, since `setHeliusApiKey` is not available.
+The read-only server lists 10 tools: `heliusWrite` is removed, and every other tool lists only its read actions. That rules out transfers, staking, webhook create/update/delete, `setHeliusApiToken`, `generateKeypair`, `signup`, `createApiToken`, and billing. `recommendStack` stays, without its `remember` option. Every tool is annotated `readOnlyHint: true`. Configure the API token with `HELIUS_API_TOKEN`, since `setHeliusApiToken` is not available.
 
 ## System Prompts
 

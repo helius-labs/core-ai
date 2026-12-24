@@ -77,7 +77,7 @@ export function registerBundleTools(registry: ActionRegistry) {
     },
     async ({ transactions, sigVerify, replaceRecentBlockhash, addresses }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (transactions.length > MAX_BUNDLE_SIZE) return tooManyError('transactions', transactions.length);
 
       const verify = sigVerify === true;
@@ -158,7 +158,7 @@ export function registerBundleTools(registry: ActionRegistry) {
     },
     async ({ bundleIds }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (bundleIds.length > MAX_BUNDLE_SIZE) return tooManyError('bundle IDs', bundleIds.length);
 
       let result: BundleStatusesResult;

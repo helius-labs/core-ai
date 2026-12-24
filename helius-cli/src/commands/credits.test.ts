@@ -28,6 +28,7 @@ vi.mock("../lib/config.js", () => ({
   setPendingCredits: (...args: unknown[]) => mockSetPendingCredits(...args),
   updatePendingCredits: (...args: unknown[]) => mockUpdatePendingCredits(...args),
   clearPendingCredits: () => mockClearPendingCredits(),
+  selectProject: (projects: unknown[]) => projects[0],
   SHARED_CONFIG_PATH: "/tmp/test-config.json",
 }));
 

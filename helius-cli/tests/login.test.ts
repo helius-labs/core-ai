@@ -8,6 +8,14 @@ const getJwtMock = vi.fn<() => string | undefined>();
 vi.mock("../src/lib/config.js", () => ({
   getJwt: () => getJwtMock(),
   setJwt: (jwt: string) => setJwtMock(jwt),
+  SHARED_CONFIG_PATH: "/tmp/helius-test/config.json",
+}));
+
+// The project and credential step has its own tests (login-setup.test.ts).
+const setUpLoginMock = vi.fn();
+vi.mock("../src/lib/login-setup.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/login-setup.js")>()),
+  setUpLogin: (...args: unknown[]) => setUpLoginMock(...args),
 }));
 
 const oauthTokenExchangeMock = vi.fn();
@@ -20,6 +28,7 @@ vi.mock("../src/lib/api.js", () => ({
 // We hit the loopback server directly from the test, so use the real implementation.
 
 import { loginCommand } from "../src/commands/login.js";
+import { ProjectNotFoundError } from "../src/lib/login-setup.js";
 import { openInBrowser } from "../src/lib/browser.js";
 
 function hitCallback(port: number, params: Record<string, string>) {
@@ -36,6 +45,7 @@ let stderrSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  setUpLoginMock.mockResolvedValue(READY_SETUP);
   exitCode = undefined;
   stdout = "";
   stderr = "";
@@ -68,7 +78,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function run(options: Partial<{ json: boolean; browser: boolean }> = {}) {
+const READY_SETUP = {
+  status: "READY",
+  project: { id: "p1", name: "My Project" },
+  credential: {
+    status: "CREATED",
+    key: "hts_abcdefghijklmnopqrstuvWXYZ",
+    tokenId: "tok-1",
+    description: "Helius CLI (host)",
+    replaced: null,
+  },
+};
+
+async function run(options: Partial<{ json: boolean; browser: boolean; project: string }> = {}) {
   const opts = { json: false, browser: true, ...options };
   try {
     await loginCommand(opts as never);
@@ -113,6 +135,11 @@ describe("loginCommand", () => {
     await loginPromise;
 
     expect(setJwtMock).toHaveBeenCalledWith("JWT_TOKEN");
+    expect(setUpLoginMock).toHaveBeenCalledWith("JWT_TOKEN", expect.objectContaining({ browser: false }));
+    expect(stdout).toContain("Project: My Project");
+    expect(stdout).toContain('Created API token "Helius CLI (host)"');
+    // The token is saved, never printed.
+    expect(stdout).not.toContain("hts_abcdefghijklmnopqrstuvWXYZ");
     expect(exitCode).toBeUndefined();
   });
 
@@ -213,7 +240,45 @@ describe("loginCommand", () => {
     expect(setJwtMock).not.toHaveBeenCalled();
     expect(oauthTokenExchangeMock).not.toHaveBeenCalled();
     expect(stdout).toContain("Already logged in as");
+    // A session from before login set up a credential still gets one.
+    expect(setUpLoginMock).toHaveBeenCalledWith(`header.${payload}.sig`, expect.anything());
+    expect(stdout).toContain("Created API token");
     expect(exitCode).toBeUndefined();
+  });
+
+  it("already-logged-in --json: reports the setup with the key masked", async () => {
+    getJwtMock.mockReturnValue("header.payload.sig");
+    listProjectsMock.mockResolvedValue([{ id: "p1", name: "test" }]);
+
+    await run({ json: true });
+
+    const json = JSON.parse(stdout);
+    expect(json.data.status).toBe("ALREADY_LOGGED_IN");
+    expect(json.data.setup).toEqual({
+      status: "READY",
+      project: { id: "p1", name: "My Project" },
+      credential: {
+        status: "CREATED",
+        key: "hts_••••WXYZ",
+        tokenId: "tok-1",
+        description: "Helius CLI (host)",
+        replaced: false,
+        replacedKey: null,
+      },
+    });
+  });
+
+  it("--project that is not on the account: exits with PROJECT_NOT_FOUND and lists the projects", async () => {
+    getJwtMock.mockReturnValue("header.payload.sig");
+    listProjectsMock.mockResolvedValue([{ id: "p1", name: "test" }]);
+    setUpLoginMock.mockRejectedValue(new ProjectNotFoundError("nope", [{ id: "p1", name: "test" } as never]));
+
+    await run({ json: true, project: "nope" });
+
+    expect(exitCode).toBe(31);
+    const json = JSON.parse(stdout);
+    expect(json.error_code).toBe("PROJECT_NOT_FOUND");
+    expect(json.details.projects).toEqual([{ id: "p1", name: "test" }]);
   });
 
   it("stale JWT (auth failure): falls through to a fresh login", async () => {

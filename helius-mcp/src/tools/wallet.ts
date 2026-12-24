@@ -17,7 +17,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ address }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const client = getHeliusClient(ctx);
@@ -50,7 +50,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ entries }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       if (entries.length > 100) {
         return mcpError(
@@ -113,7 +113,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ address, page, limit, showNfts, showZeroBalance, showNative }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const client = getHeliusClient(ctx);
@@ -185,7 +185,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ address, mint, time, datetime, slot }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       const provided = [time !== undefined, datetime !== undefined, slot !== undefined].filter(Boolean).length;
       if (provided !== 1) {
@@ -246,7 +246,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ address, limit, before, after, type, tokenAccounts }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       const tokenAccountModes = ['none', 'balanceChanged', 'all'] as const;
       const err = validateEnum(tokenAccounts, tokenAccountModes, 'Wallet History Error', 'tokenAccounts');
@@ -319,7 +319,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ address, limit, cursor }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const client = getHeliusClient(ctx);
@@ -374,7 +374,7 @@ export function registerWalletTools(registry: ActionRegistry) {
     },
     async ({ address }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       try {
         const client = getHeliusClient(ctx);

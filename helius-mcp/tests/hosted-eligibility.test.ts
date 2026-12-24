@@ -151,7 +151,7 @@ describe('what the boundary excludes, and why', () => {
     // describes what a call needs to authenticate, not what it reaches.
     for (const action of [
       'generateKeypair',
-      'setHeliusApiKey',
+      'setHeliusApiToken',
       'recommendStack',
       'getStarted',
       'getHeliusPlanInfo',

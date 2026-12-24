@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { listProjects, getProject } from "../lib/api.js";
-import { getJwt } from "../lib/config.js";
+import { getJwt, selectProject } from "../lib/config.js";
 import { formatEnumLabel } from "../lib/formatters.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
@@ -30,7 +30,7 @@ export async function statusCommand(options: OutputOptions = {}): Promise<void> 
       process.exit(ExitCode.NO_PROJECTS);
     }
 
-    const project = projects[0];
+    const project = selectProject(projects);
     const details = await getProject(jwt, project.id);
     spinner?.stop();
 

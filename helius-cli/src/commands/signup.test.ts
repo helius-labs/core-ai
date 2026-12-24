@@ -276,7 +276,7 @@ describe("signup command — JSON output shapes", () => {
     expect(mockSetApiKey).toHaveBeenCalledWith("key-1");
   });
 
-  it("ALREADY_SUBSCRIBED with no API key yet points at `helius apikeys create`", async () => {
+  it("ALREADY_SUBSCRIBED with no API key yet points at `helius apitokens create`", async () => {
     mockGetPendingSignup.mockReturnValue(undefined);
     mockSignup.mockResolvedValue({
       kind: "already_subscribed",
@@ -292,7 +292,7 @@ describe("signup command — JSON output shapes", () => {
 
     expect(json?.data.status).toBe("ALREADY_SUBSCRIBED");
     expect(json?.data.apiKey).toBeNull();
-    expect(json?.data.nextStep).toBe("helius apikeys create");
+    expect(json?.data.nextStep).toBe("helius apitokens create");
     expect(mockSetApiKey).not.toHaveBeenCalled();
     expect(mockClearApiKey).toHaveBeenCalled();
     expect(mockSetProjectId).toHaveBeenCalledWith("proj-1");
@@ -543,7 +543,7 @@ describe("signup command — --restart and --resume", () => {
     expect(json?.data.projectId).toBe("proj-1");
     expect(json?.data.apiKey).toBeNull();
     expect(json?.data.endpoints).toBeNull();
-    expect(json?.data.nextStep).toBe("helius apikeys create");
+    expect(json?.data.nextStep).toBe("helius apitokens create");
     expect(mockCreateApiKey).not.toHaveBeenCalled();
     expect(mockSetApiKey).not.toHaveBeenCalled();
     expect(mockSetSharedApiKey).not.toHaveBeenCalled();
@@ -553,7 +553,7 @@ describe("signup command — --restart and --resume", () => {
     expect(mockClearPendingSignup).toHaveBeenCalled();
   });
 
-  it("--resume points a keyless project at `helius apikeys create` in terminal mode", async () => {
+  it("--resume points a keyless project at `helius apitokens create` in terminal mode", async () => {
     mockGetPendingSignup.mockReturnValue({ ...samplePending, txSignature: "tx-sent" });
     mockGetPaymentStatus.mockResolvedValue({
       status: "completed",
@@ -571,7 +571,7 @@ describe("signup command — --restart and --resume", () => {
 
     expect(exitCode).toBeNull();
     expect(raw).toContain("Signup complete!");
-    expect(raw).toContain("helius apikeys create");
+    expect(raw).toContain("helius apitokens create");
     expect(raw).not.toContain("api-key=");
   });
 

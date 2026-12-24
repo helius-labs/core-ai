@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { listProjects, getProject } from "../lib/api.js";
-import { getJwt } from "../lib/config.js";
+import { getJwt, savedProjectIn } from "../lib/config.js";
 import { formatEnumLabel } from "../lib/formatters.js";
 import { outputJson, exitWithError, ExitCode, handleCommandError, createSpinner, type OutputOptions } from "../lib/output.js";
 
@@ -24,7 +24,8 @@ export async function rpcCommand(projectId?: string, options: OutputOptions = {}
     // If no project ID provided, try to get the only project
     let project;
     if (!projectId) {
-      if (projects.length > 1) {
+      const saved = savedProjectIn(projects);
+      if (!saved && projects.length > 1) {
         if (!options.json) {
           console.log(chalk.yellow("Multiple projects found. Please specify a project ID."));
           console.log("\nAvailable projects:");
@@ -36,7 +37,7 @@ export async function rpcCommand(projectId?: string, options: OutputOptions = {}
           projects: projects.map(p => ({ id: p.id, name: p.name })),
         }, !!options.json);
       }
-      project = projects[0];
+      project = saved ?? projects[0];
     } else {
       project = projects.find(p => p.id === projectId);
       if (!project) {

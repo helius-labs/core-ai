@@ -60,7 +60,7 @@ export function registerParsedStreamsTools(registry: ActionRegistry) {
     },
     async ({ program }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       // One short-lived discovery connection per call; nothing is subscribed.
       const client = makeParsedStreamsClient(getApiKey(ctx));
@@ -101,7 +101,7 @@ export function registerParsedStreamsTools(registry: ActionRegistry) {
     },
     async (params, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       if (!params.programs?.length && !params.accountInclude?.length) {
         return mcpError(`**${SUBSCRIBE_TITLE}**\n\nAt least one of \`programs\` or \`accountInclude\` is required: Parsed Streams has no unfiltered stream.`, {

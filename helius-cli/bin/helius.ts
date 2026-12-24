@@ -61,6 +61,7 @@ import { updateCommand } from "../src/commands/update.js";
 import { completionsCommand } from "../src/commands/completions.js";
 import { VERSION } from "../src/constants.js";
 import { setDebugEnabled, exitWithError, handleCommandError, printFeedbackPrompt } from "../src/lib/output.js";
+import { warnDeprecated } from "../src/lib/deprecations.js";
 import { sendCommandEvent, sendCliFeedback, setCurrentCommand } from "../src/lib/feedback.js";
 
 // Detect --json before Commander parses so boundary-path handlers below
@@ -92,12 +93,14 @@ program
   .name("helius")
   .description("Helius CLI — manage accounts, query Solana data, and interact with the Helius platform")
   .version(VERSION)
-  .option("--api-key <key>", "Helius API key")
+  .option("--api-token <token>", "Helius API token (a classic API key works too)")
+  .addOption(new Option("--api-key <key>", "Deprecated: use --api-token").hideHelp())
   .option("--network <net>", "Network: mainnet or devnet", "mainnet")
   .option("--retry <n>", "Retry transient errors (429, 5xx, network) up to n times with exponential backoff", "0")
   .option("--debug", "Log HTTP request/response details to stderr for troubleshooting")
   .hook('preAction', (_thisCommand, actionCommand) => {
     if (program.opts().debug) setDebugEnabled(true);
+    if (program.opts().apiKey) warnDeprecated("--api-key", "--api-token");
     setCurrentCommand(actionCommand.name());
     sendCommandEvent(actionCommand.name());
   })
@@ -164,7 +167,7 @@ Examples:
   $ helius signup --resume
       Polls the stored intent and finishes signup when the backend reports
       the subscription is active. Does NOT load the keypair. New projects
-      start with no API key: create one with \`helius apikeys create\`.
+      start with no API token: create one with \`helius apitokens create\`.
 
   $ helius signup --restart --plan developer --period yearly ...
       Discards the stored pending intent and starts a fresh signup.`)
@@ -243,10 +246,19 @@ program
   .description("Authenticate with your Helius account in the browser (OAuth/PKCE)")
   .option("--json", "Output in JSON format")
   .option("--no-browser", "Print URL instead of opening the browser")
+  .option("--project <id>", "Project to use (default: the only or saved one, else you are asked)")
+  .option("--no-api-token", "Do not set up an API key or token")
   .addHelpText('after', `
+After signing in, login chooses your project and makes sure the CLI has a
+credential for it: it keeps a saved key that is on the project, saves one the
+project already has, or creates an API token named after this machine. The key
+or token is saved to ~/.helius/config.json, where the Helius MCP reads it too.
+
 Examples:
   $ helius login
+  $ helius login --project 1a2b3c4d-...
   $ helius login --no-browser
+  $ helius login --no-api-token
   $ helius login --json
 
 Wallet-based account creation continues to work via \`helius signup\`.`)
@@ -297,24 +309,52 @@ Examples:
   $ helius project proj_abc123 --json`)
   .action(projectCommand);
 
-const apikeysCmd = program
-  .command("apikeys [project-id]")
-  .description("List all API keys for project (or use 'apikeys create')")
-  .option("--json", "Output in JSON format");
+/**
+ * `helius apitokens`, and the deprecated `helius apikeys`: one implementation
+ * under both names. The old name is hidden from help and warns on stderr.
+ */
+function registerApiTokenCommands(name: string, deprecated: boolean): void {
+  const warn = (sub = "") => {
+    if (deprecated) warnDeprecated(`\`helius ${name}${sub}\``, `\`helius apitokens${sub}\``);
+  };
 
-apikeysCmd
-  .command("create [project-id]")
-  .description("Create new API key for project")
-  .option("--json", "Output in JSON format")
-  .addHelpText('after', `
+  const listCmd = program
+    .command(`${name} [project-id]`, { hidden: deprecated })
+    .description("List the project's API tokens and keys (or use 'apitokens create')")
+    .option("--json", "Output in JSON format");
+
+  listCmd
+    .command("create [project-id]")
+    .description("Create an API token for the project")
+    .option("--name <name>", "Token description (default: \"Helius CLI (<hostname>)\")")
+    .option("--json", "Output in JSON format")
+    .addHelpText('after', `
+Creates an API token. Its secret is shown once. If no token is saved yet, it
+is saved to ~/.helius/config.json.
+
 Examples:
-  $ helius apikeys create
-  $ helius apikeys create proj_abc123 --json`)
-  .action(function(this: any, projectId: string) {
-    createApiKeyCommand(projectId, { json: this.opts().json || process.argv.includes("--json") });
-  });
+  $ helius apitokens create
+  $ helius apitokens create --name "CI"
+  $ helius apitokens create proj_abc123 --json`)
+    .action(function(this: any, projectId: string) {
+      warn(" create");
+      const o = this.opts();
+      return createApiKeyCommand(projectId, { name: o.name, json: o.json || process.argv.includes("--json") });
+    });
 
-apikeysCmd.action(apikeysCommand);
+  listCmd
+    .addHelpText('after', `
+Examples:
+  $ helius apitokens
+  $ helius apitokens proj_abc123 --json`)
+    .action((projectId: string | undefined, options: { json?: boolean }) => {
+      warn();
+      return apikeysCommand(projectId, options);
+    });
+}
+
+registerApiTokenCommands("apitokens", false);
+registerApiTokenCommands("apikeys", true);
 
 program
   .command("usage [project-id]")
@@ -365,7 +405,7 @@ const configCmd = program
 configCmd
   .command("show")
   .description("Show current configuration")
-  .option("--reveal", "Show full API key (not truncated)")
+  .option("--reveal", "Show the full API token (not truncated)")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:
@@ -374,13 +414,22 @@ Examples:
   .action(function(this: any) { configShowCommand(opts(this)); });
 
 configCmd
-  .command("set-api-key <key>")
-  .description("Set Helius API key")
+  .command("set-api-token <token>")
+  .description("Set the Helius API token (a classic API key works too)")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:
-  $ helius config set-api-key your-api-key-here`)
-  .action(function(this: any, key: string) { configSetApiKeyCommand(key, opts(this)); });
+  $ helius config set-api-token hts_your-token-here`)
+  .action(function(this: any, token: string) { configSetApiKeyCommand(token, opts(this)); });
+
+configCmd
+  .command("set-api-key <key>", { hidden: true })
+  .description("Deprecated: use set-api-token")
+  .option("--json", "Output in JSON format")
+  .action(function(this: any, key: string) {
+    warnDeprecated("`helius config set-api-key`", "`helius config set-api-token`");
+    configSetApiKeyCommand(key, opts(this));
+  });
 
 configCmd
   .command("set-network <network>")

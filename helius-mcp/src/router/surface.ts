@@ -98,6 +98,6 @@ export function resolveSurface(
  */
 export function surfaceRefusal(action: string): string {
   return `${action} changes state, and this Helius MCP server is read-only, so it is not available here. `
-    + 'To configure an API key, set HELIUS_API_KEY in the server\'s environment. For transfers, staking, '
+    + 'To configure an API token, set HELIUS_API_TOKEN in the server\'s environment. For transfers, staking, '
     + 'webhook changes, signup, or billing, use the full Helius MCP: `npx helius-mcp@latest`.';
 }

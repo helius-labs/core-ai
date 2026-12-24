@@ -17,7 +17,7 @@ export function registerFeeTools(registry: ActionRegistry) {
     },
     async ({ accountKeys, priorityLevel, includeAllLevels }, extra) => {
       const ctx = contextFromExtra(extra);
-      if (!hasApiKey(ctx)) return noApiKeyResponse();
+      if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
 
       if (priorityLevel) {
         const err = validateEnum(priorityLevel, ['Min', 'Low', 'Medium', 'High', 'VeryHigh', 'UnsafeMax'], 'Priority Fee Estimate', 'priority level');
