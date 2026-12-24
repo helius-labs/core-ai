@@ -1,6 +1,6 @@
 ---
 name: build
-description: Build Solana applications with Helius infrastructure. Covers transaction sending (Sender), asset/NFT queries (DAS API), real-time streaming (WebSockets, Laserstream), event pipelines (webhooks), priority fees, wallet analysis, and agent onboarding.
+description: Build Solana applications with Helius infrastructure or migrate from QuickNode, Alchemy, Triton, or FluxRPC. Covers transaction sending (Sender), asset/NFT queries (DAS API), real-time streaming (WebSockets, Laserstream), event pipelines (webhooks), priority fees, wallet analysis, and agent onboarding.
 metadata:
   version: "1.1.10"
 ---
@@ -37,6 +37,7 @@ Identify what the user is building, then read the relevant reference files befor
 
 | Intent | Route |
 |--------|-------|
+| migrating from QuickNode, Alchemy, Triton, or FluxRPC | `references/migration.md` |
 | transaction history (parsed) | `references/enhanced-transactions.md` (Parsed Events; `/v0` only on devnet) |
 | transaction history (balance deltas) | `references/wallet-api.md` |
 | transaction triggers | `references/webhooks.md` |
