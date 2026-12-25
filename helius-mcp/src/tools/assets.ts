@@ -120,7 +120,7 @@ export function registerAssetTools(registry: ActionRegistry) {
         ownership?: { owner?: string };
         creators?: Creator[];
         authorities?: Authority[];
-        royalty?: { percent: number };
+        royalty?: { basis_points: number };
         mutable?: boolean;
         burnt?: boolean;
         token_info?: {
@@ -252,8 +252,8 @@ export function registerAssetTools(registry: ActionRegistry) {
         lines.push(`**Image:** ${asset.content.links.image}`);
       }
 
-      if (asset.royalty && asset.royalty.percent > 0) {
-        lines.push(`**Royalty:** ${asset.royalty.percent}%`);
+      if (asset.royalty && asset.royalty.basis_points > 0) {
+        lines.push(`**Royalty:** ${asset.royalty.basis_points / 100}%`);
       }
 
       // Mutable/burnt status
