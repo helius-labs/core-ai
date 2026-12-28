@@ -86,18 +86,49 @@ beforeEach(async () => {
 });
 
 describe('signup resume with a keyless project', () => {
-  it('reports signup complete and offers createApiToken instead of asking to retry', async () => {
-    const { signup } = await captureHandlers();
+  it('offers a project-specific token after signup and reuses it after approval', async () => {
+    const { getApiKey } = await import('../src/utils/helius.js');
+    const { signup, createApiToken } = await captureHandlers();
+    getSavedProjectIdMock.mockReturnValue(PROJECT.id);
+    listProjectsMock.mockResolvedValue([{ ...PROJECT, id: 'other' }, PROJECT]);
+    createApiTokenMock.mockResolvedValue(CREATED_TOKEN);
     const { isError, content } = await signup({ mode: 'resume', plan: 'agent' });
     const text = content[0].text;
 
     expect(isError).toBeFalsy();
     expect(text).toContain('Signup complete');
-    expect(text).toContain('proj-1');
-    expect(text).toContain('createApiToken');
+    expect(text).toContain('Ask the user');
+    expect(text).toContain('heliusAccount');
+    expect(text).toContain('{"action":"createApiToken","projectId":"proj-1"}');
     expect(text).not.toMatch(/try again/i);
     expect(createApiTokenMock).not.toHaveBeenCalled();
     expect(setSharedApiKeyMock).not.toHaveBeenCalled();
+
+    // After approval, the project list may have changed order or the default may differ.
+    getSavedProjectIdMock.mockReturnValue('other');
+    const created = await createApiToken({ projectId: PROJECT.id });
+    expect(created.isError).toBeFalsy();
+    expect(createApiTokenMock).toHaveBeenCalledWith('jwt-1', PROJECT.id, expect.any(String));
+    expect(setSharedApiKeyMock).toHaveBeenCalledWith(SECRET);
+    expect(getApiKey()).toBe(SECRET);
+
+    getSavedProjectIdMock.mockReturnValue(PROJECT.id);
+    listApiTokensMock.mockResolvedValue([TOKEN]);
+    const resumed = await signup({ mode: 'resume', plan: 'agent' });
+    expect(resumed.isError).toBeFalsy();
+    expect(resumed.content[0].text).not.toContain('createApiToken');
+    expect(resumed.content[0].text).not.toContain(SECRET);
+    expect(getApiKey()).toBe(SECRET);
+    expect(createApiTokenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('only advises waiting while there is no project', async () => {
+    listProjectsMock.mockResolvedValue([]);
+    const { signup } = await captureHandlers();
+    const { content } = await signup({ mode: 'resume', plan: 'agent' });
+    expect(content[0].text).toMatch(/try again/i);
+    expect(content[0].text).not.toContain('createApiToken');
+    expect(createApiTokenMock).not.toHaveBeenCalled();
   });
 
   it('drops a key left from another account, so tools stop billing it', async () => {

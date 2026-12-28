@@ -56,7 +56,7 @@ The MCP includes a `signup` tool with three modes:
 1. Call the `generateKeypair` tool — it creates a Solana wallet and returns the address
 2. Call `signup` with `mode: "link"` — returns a `paymentUrl` (e.g. `https://dashboard.helius.dev/pay/<id>`) you open in any browser to pay with any wallet
 3. After paying in the browser, call `signup` with `mode: "resume"` — finishes signup
-4. New projects start with no API token: call `createApiToken` to create one and configure it automatically
+4. If signup finishes without a key, ask the user whether to create an API token. Once they agree, call `heliusAccount` with `action: "createApiToken"` and the `projectId` returned by signup. The MCP saves the token and uses it immediately.
 5. Or skip the browser: call `signup` with `mode: "autopay"` to pay USDC from the local keypair (wallet must hold ~0.001 SOL + the plan amount in USDC)
 
 > **All paid plans:** `signup` and `upgradePlan` require `email`, `firstName`, and `lastName` for new signups (every plan, including Agent).
