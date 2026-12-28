@@ -1,5 +1,5 @@
 <!-- Generated from helius-skills/helius-phantom/SKILL.md — do not edit -->
-<!-- Version: 1.0.7 -->
+<!-- Version: 1.0.8 -->
 
 
 # Helius x Phantom — Build Frontend Solana Apps
@@ -28,7 +28,7 @@ Before doing anything, verify these:
 
 ```
 You need to install the Helius MCP server first:
-npx helius-mcp@3.1.0  # configure in your MCP client
+npx helius-mcp@3.2.0  # configure in your MCP client
 Then restart your AI assistant so the tools become available.
 ```
 
@@ -191,7 +191,7 @@ These are straightforward data lookups. No reference file needed — just use th
 
 ### Getting Started / Onboarding
 **Reference**: See helius-onboarding.md (inlined below)
-**MCP tools**: Helius (`setHeliusApiKey`, `generateKeypair`, `signup`, `getAccountStatus`)
+**MCP tools**: Helius (`setHeliusApiToken`, `generateKeypair`, `signup`, `createApiToken`, `getAccountStatus`)
 
 Use this when the user wants to:
 - Create a Helius account or set up API keys
@@ -332,7 +332,7 @@ Follow these rules in ALL implementations:
 - Rate Limits: `https://www.helius.dev/docs/billing/rate-limits.md`
 - Dashboard: `https://dashboard.helius.dev`
 - Full Agent Signup Instructions: `https://dashboard.helius.dev/agents.md`
-- Helius MCP Server: `npx helius-mcp@3.1.0` (configure in your MCP client)
+- Helius MCP Server: `npx helius-mcp@3.2.0` (configure in your MCP client)
 - Orb Explorer: `https://orbmarkets.io`
 
 ## Quality Checks & Common Pitfalls
@@ -1862,7 +1862,8 @@ Getting users set up with Helius: creating accounts, obtaining API keys, underst
 
 | MCP Tool | What It Does |
 |---|---|
-| `setHeliusApiKey` | Configure an existing API key for the session (validates against `getBlockHeight`) |
+| `setHeliusApiToken` | Configure an existing API token or classic key (validates against `getBlockHeight`) |
+| `createApiToken` | Create and configure an API token for the specified project after user approval |
 | `generateKeypair` | Generate or load a Solana keypair for signup (persists to `~/.helius/keypair.json`) |
 | `signup` | Create a Helius account via hosted payment link (`mode: "link"`), or pay USDC directly from the local keypair (`mode: "autopay"`), or finalize a previously-created intent (`mode: "resume"`) |
 | `getAccountStatus` | Check current plan, credits remaining, rate limits, billing cycle, burn-rate projections |
@@ -1877,13 +1878,13 @@ Getting users set up with Helius: creating accounts, obtaining API keys, underst
 
 ### Path A: Existing Key (Fastest)
 
-If the user already has a Helius API key from the dashboard:
+If the user already has a Helius API token or classic key from the dashboard:
 
-1. Use the `setHeliusApiKey` MCP tool with their key
+1. Use the `setHeliusApiToken` MCP tool with their key
 2. The tool validates the key against `getBlockHeight`, then persists it to shared config
 3. All Helius MCP tools are immediately available
 
-If the environment variable `HELIUS_API_KEY` is already set, no action is needed — tools auto-detect it.
+The MCP reads `HELIUS_API_TOKEN` automatically. It also accepts `HELIUS_API_KEY` for backward compatibility.
 
 ### Path B: MCP Signup (For AI Agents)
 
@@ -1895,15 +1896,17 @@ Every new signup requires the user's real `email`, `firstName`, and `lastName`. 
 
 1. **`generateKeypair`** — generates or loads a Solana keypair. Returns the wallet address.
 2. **`signup`** with `mode: "link"` — creates a payment intent and returns a `paymentUrl` (e.g. `https://dashboard.helius.dev/pay/<id>`). The user opens that URL in any browser and pays with any wallet. The pending intent is persisted to shared config.
-3. **`signup`** with `mode: "resume"` — polls the intent, finalizes account provisioning, and configures the API key automatically once payment settles.
+3. **`signup`** with `mode: "resume"` — finishes signup after payment. Retry only while the project is still being provisioned.
 
 **Autopay mode (agent pays USDC from local keypair):**
 
 1. **`generateKeypair`** — same as above.
 2. **User funds the wallet** with ~0.001 SOL (transaction fees) + the plan amount in USDC ($10 Agent one-time, $49 Developer, $499 Business, $999 Professional).
-3. **`signup`** with `mode: "autopay"` — sends USDC + memo from the local keypair, polls until the subscription is provisioned, returns API key + RPC endpoints + project ID.
+3. **`signup`** with `mode: "autopay"` — sends USDC and a memo from the local keypair and waits for the subscription to activate.
 
-If the wallet already has an account on the same plan, `signup` detects it and returns existing credentials (no double payment). If it's on a different plan, `signup` returns `kind: "upgrade_required"` — use `upgradePlan` instead.
+**After either mode:** If signup completes without a key, the project is ready. Ask the user whether to create an API token. If they agree, call `heliusAccount` with `action: "createApiToken"` and the `projectId` from signup. The MCP saves and uses the token automatically. Reuse a configured credential on that project.
+
+If the wallet already has an account on the same plan, `signup` reuses the project without a second payment. If it's on a different plan, `signup` returns `kind: "upgrade_required"` — use `upgradePlan` instead.
 
 **Parameters for `signup`:**
 - `mode`: `"link"` (default), `"autopay"`, or `"resume"`
@@ -2046,9 +2049,9 @@ Call `getAccountStatus` before bulk operations to verify sufficient credits.
 
 ```bash
 # Required — set one of these:
-HELIUS_API_KEY=your-api-key          # Environment variable
-# OR use setHeliusApiKey MCP tool    # Session + shared config
-# OR use signup                      # Auto-configures
+HELIUS_API_TOKEN=your-api-token      # Environment variable
+# OR use setHeliusApiToken MCP tool    # Session + shared config
+# OR use createApiToken after signup and user approval
 
 # Optional
 HELIUS_NETWORK=mainnet-beta          # or devnet (default: mainnet-beta)
@@ -2066,14 +2069,14 @@ The MCP persists API keys and JWTs to shared config files so they survive across
 ### Installing the MCP
 
 ```bash
-npx helius-mcp@3.1.0  # configure in your MCP client
+npx helius-mcp@3.2.0  # configure in your MCP client
 ```
 
 ## Choosing the Right Setup Path
 
 | Scenario | Path |
 |---|---|
-| User has a Helius API key | `setHeliusApiKey` (Path A) |
+| User has a Helius API key | `setHeliusApiToken` (Path A) |
 | User has `HELIUS_API_KEY` env var set | No action needed — auto-detected |
 | AI agent + user wants to pay in browser | `generateKeypair` -> `signup` (link) -> user pays -> `signup` (resume) (Path B) |
 | AI agent + agent pays USDC from local keypair | `generateKeypair` -> fund wallet -> `signup` (autopay) (Path B) |
@@ -2087,7 +2090,7 @@ npx helius-mcp@3.1.0  # configure in your MCP client
 
 - Calling `signup` without first calling `generateKeypair` — there's no wallet to sign with
 - Calling `signup` with `mode: "autopay"` before funding the wallet — the USDC payment will fail
-- Assuming `signup` charges twice for existing accounts — it detects and returns existing credentials
+- Assuming `signup` charges twice for existing accounts — it recognizes an existing subscription
 - Using `getAccountStatus` without a JWT session — call `signup` first to establish the session (it detects existing accounts for free)
 - Forgetting that every new signup requires `email`, `firstName`, and `lastName` — all three are required together
 - After a link-mode signup, forgetting to call `mode: "resume"` (or `helius signup --resume`) — the account isn't provisioned until polling completes

@@ -1,6 +1,6 @@
 <!-- Generated from helius-skills/svm/SKILL.md — do not edit -->
 <!-- Claude API — use as a system prompt block -->
-<!-- Version: 1.2.1 -->
+<!-- Version: 1.2.2 -->
 
 ## Runtime Notes
 
@@ -34,7 +34,7 @@ Examples:
 
 ```
 You need to install the Helius MCP server first:
-npx helius-mcp@3.1.0  # configure in your MCP client
+npx helius-mcp@3.2.0  # configure in your MCP client
 Then restart your AI assistant so the tools become available.
 ```
 

@@ -3,7 +3,7 @@ name: svm
 description: Explore Solana's architecture and protocol internals. Covers the SVM execution engine, account model, consensus, transactions, validator economics, data layer, development tooling, and token extensions using the Helius blog, SIMDs, and Agave/Firedancer source code.
 metadata:
   author: Helius Labs
-  version: "1.2.1"
+  version: "1.2.2"
   mcp-server: helius-mcp
 ---
 
@@ -22,7 +22,7 @@ If they are NOT available, **STOP** and tell the user:
 ```
 The Helius MCP server isn't running. Try restarting Claude Code.
 If the problem persists, you can add it manually:
-claude mcp add helius npx helius-mcp@3.1.0
+claude mcp add helius npx helius-mcp@3.2.0
 Then restart Claude so the tools become available.
 ```
 

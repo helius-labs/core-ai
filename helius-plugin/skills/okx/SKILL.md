@@ -2,7 +2,7 @@
 name: okx
 description: Build Solana trading and intelligence applications combining OKX DEX aggregation with Helius infrastructure. Integration-only layer — describes when and how to compose OKX tools with Helius tools for swaps, token discovery, smart money signals, meme token analysis, and portfolio intelligence.
 metadata:
-  version: "1.2.1"
+  version: "1.2.2"
 ---
 
 # Helius x OKX — Build Trading & Intelligence Apps on Solana
@@ -28,7 +28,7 @@ If they are NOT available, **STOP**. Do NOT attempt to call Helius APIs via curl
 ```
 The Helius MCP server isn't running. Try restarting Claude Code.
 If the problem persists, you can add it manually:
-claude mcp add helius npx helius-mcp@3.1.0
+claude mcp add helius npx helius-mcp@3.2.0
 Then restart Claude so the tools become available.
 ```
 
@@ -167,7 +167,7 @@ Follow these rules when composing OKX + Helius:
 - LLM-Optimized Docs: `https://www.helius.dev/docs/llms.txt`
 - API Reference: `https://www.helius.dev/docs/api-reference`
 - Dashboard: `https://dashboard.helius.dev`
-- Helius MCP Server: `claude mcp add helius npx helius-mcp@3.1.0`
+- Helius MCP Server: `claude mcp add helius npx helius-mcp@3.2.0`
 - LaserStream SDK: `github.com/helius-labs/laserstream-sdk`
 
 ### OKX

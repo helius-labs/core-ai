@@ -2,7 +2,7 @@
 name: dflow
 description: Build Solana trading applications combining DFlow trading APIs with Helius infrastructure. Covers spot swaps (imperative and declarative), prediction markets, real-time market streaming, Proof KYC, the DFlow Agent CLI for autonomous trading, transaction submission via Sender, fee optimization, shred-level streaming via LaserStream, and wallet intelligence.
 metadata:
-  version: "1.3.3"
+  version: "1.3.4"
 ---
 
 # Helius x DFlow — Build Trading Apps on Solana
@@ -24,7 +24,7 @@ If they are NOT available, **STOP**. Do NOT attempt to call Helius APIs via curl
 ```
 The Helius MCP server isn't running. Try restarting Cursor.
 If the problem persists, add it manually via Settings > Cursor Settings > MCP
-with command: npx helius-mcp@3.1.0
+with command: npx helius-mcp@3.2.0
 ```
 
 ### 2. DFlow MCP Server (Optional, Not Bundled)
@@ -167,7 +167,7 @@ These are straightforward data lookups. No reference file needed — just use th
 
 ### Getting Started / Onboarding
 **Read**: `references/helius-onboarding.md`, `references/dflow-spot-trading.md`
-**MCP tools**: Helius (`setHeliusApiKey`, `generateKeypair`, `signup`, `getAccountStatus`)
+**MCP tools**: Helius (`setHeliusApiToken`, `generateKeypair`, `signup`, `createApiToken`, `getAccountStatus`)
 
 Use this when the user wants to:
 - Create a Helius account or set up API keys

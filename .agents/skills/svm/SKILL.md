@@ -2,7 +2,7 @@
 
 ---
 name: svm
-version: "1.2.1"
+version: "1.2.2"
 description: >
   Explore Solana's architecture and protocol internals. Use this skill when:
   understanding the SVM execution engine, learning about the account model and
@@ -35,7 +35,7 @@ Examples:
 
 ```
 You need to install the Helius MCP server first:
-npx helius-mcp@3.1.0  # configure in your MCP client
+npx helius-mcp@3.2.0  # configure in your MCP client
 Then restart your AI assistant so the tools become available.
 ```
 

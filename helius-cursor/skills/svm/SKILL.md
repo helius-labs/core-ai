@@ -3,7 +3,7 @@ name: svm
 description: Explore Solana's architecture and protocol internals. Covers the SVM execution engine, account model, consensus, transactions, validator economics, data layer, development tooling, and token extensions using the Helius blog, SIMDs, and Agave/Firedancer source code.
 metadata:
   author: Helius Labs
-  version: "1.2.1"
+  version: "1.2.2"
   mcp-server: helius-mcp
 ---
 
@@ -22,7 +22,7 @@ If they are NOT available, **STOP** and tell the user:
 ```
 The Helius MCP server isn't running. Try restarting Cursor.
 If the problem persists, add it manually via Settings > Cursor Settings > MCP
-with command: npx helius-mcp@3.1.0
+with command: npx helius-mcp@3.2.0
 ```
 
 No API key is required — all knowledge tools fetch from public GitHub and Solana sources.
