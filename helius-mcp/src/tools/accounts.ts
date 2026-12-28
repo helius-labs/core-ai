@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ActionRegistry } from '../router/action-registry.js';
 import { getHeliusClient, hasApiKey } from '../utils/helius.js';
-import { formatAddress, formatSol } from '../utils/formatters.js';
+import { formatAddress, formatSol, bigintReplacer } from '../utils/formatters.js';
 import { noApiKeyResponse } from './shared.js';
 import { mcpText, validateEnum, handleToolError, addressError, paginationError, missingParamError, exclusiveParamError, batchLimitError } from '../utils/errors.js';
 import { contextFromExtra } from '../utils/request-context.js';
@@ -29,7 +29,7 @@ function formatParsedAccountData(account: {
   }
   if (parsedData?.parsed?.info) {
     for (const [key, value] of Object.entries(parsedData.parsed.info)) {
-      const display = typeof value === 'object' ? JSON.stringify(value) : String(value);
+      const display = typeof value === 'object' ? JSON.stringify(value, bigintReplacer) : String(value);
       lines.push(`  ${key}: ${display}`);
     }
   }

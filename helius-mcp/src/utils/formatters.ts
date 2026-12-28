@@ -19,6 +19,10 @@ export function formatTokenAmount(amount: number, decimals: number): string {
   return adjusted.toLocaleString(undefined, { maximumFractionDigits: Math.min(decimals, 6) });
 }
 
+export function bigintReplacer(_key: string, value: unknown): unknown {
+  return typeof value === 'bigint' ? Number(value) : value;
+}
+
 export function formatSolCompact(lamports: number): string {
   return `${(lamports / LAMPORTS_PER_SOL).toLocaleString(undefined, { maximumFractionDigits: 0 })} SOL`;
 }

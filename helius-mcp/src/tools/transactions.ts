@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ActionRegistry } from '../router/action-registry.js';
 import { getHeliusClient, getNetwork, hasApiKey } from '../utils/helius.js';
-import { formatSol, formatAddress, formatTimestamp, LAMPORTS_PER_SOL } from '../utils/formatters.js';
+import { formatSol, formatAddress, formatTimestamp, bigintReplacer, LAMPORTS_PER_SOL } from '../utils/formatters.js';
 import { noApiKeyResponse } from './shared.js';
 import { mcpText, mcpError, getErrorMessage, validateEnum, handleToolError, http400Error } from '../utils/errors.js';
 import bs58 from 'bs58';
@@ -717,7 +717,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
       lines.push(`**Status:** ${failed ? '❌ Would fail' : '✅ Would succeed'}`);
 
       if (failed) {
-        const errStr = typeof value.err === 'object' ? JSON.stringify(value.err) : String(value.err);
+        const errStr = typeof value.err === 'object' ? JSON.stringify(value.err, bigintReplacer) : String(value.err);
         lines.push(`**Error:** ${errStr}`);
       }
       if (value.unitsConsumed != null) {
