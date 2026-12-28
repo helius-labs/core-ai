@@ -124,6 +124,7 @@ const SKILLS: SkillConfig[] = [
     dir: "helius",
     pluginDir: "build",
     enhancedDescription: `Build Solana applications with Helius infrastructure. Use this skill when:
+  migrating from QuickNode, Alchemy, Triton, or FluxRPC,
   sending transactions (SOL, SPL tokens, swaps), querying assets/NFTs (DAS API),
   streaming real-time data (WebSockets, Laserstream), setting up webhooks for
   event notifications, analyzing wallets (balances, history, identity), or
