@@ -48,8 +48,11 @@ export function registerDasExtraTools(registry: ActionRegistry) {
         }
         const helius = getHeliusClient(ctx);
         const result = await helius.getAssetProofBatch({ ids });
-        const proofsArray = Array.isArray(result) ? result : Object.values(result);
-        return mcpText(`**Batch Merkle Proofs** (${proofsArray.length})\n\n${proofsArray.map((p: any, i: number) => `${i + 1}. ${formatAddress(ids[i])}\n   Root: ${formatAddress(p.root)}`).join('\n\n')}`);
+        // Proofs are keyed by asset ID, in no guaranteed order.
+        return mcpText(`**Batch Merkle Proofs** (${ids.length})\n\n${ids.map((id, i) => {
+          const proof = result[id];
+          return `${i + 1}. ${formatAddress(id)}\n   ${proof ? `Root: ${formatAddress(proof.root)}` : 'No proof found'}`;
+        }).join('\n\n')}`);
       } catch (err) {
         return handleToolError(err, 'Error fetching asset proofs', [
           notFoundError('Batch Merkle Proofs', 'One or more asset proofs were not found. Some assets may not be compressed NFTs (cNFTs), or the mint addresses may not exist.'),
@@ -77,9 +80,8 @@ export function registerDasExtraTools(registry: ActionRegistry) {
           return mcpText(`**Signatures for ${formatAddress(id)}**\n\nNo transactions found.`);
         }
         const lines = [`**Signatures for ${formatAddress(id)}** (${result.total} total)`, ''];
-        result.items.forEach((sig: any, i: number) => {
-          lines.push(`${i + 1}. ${sig.signature}`);
-          if (sig.blockTime) lines.push(`   Time: ${new Date(sig.blockTime * 1000).toLocaleString()}`);
+        result.items.forEach(([signature, type], i) => {
+          lines.push(`${i + 1}. ${signature} (${type})`);
         });
         return mcpText(lines.join('\n'));
       } catch (err) {
@@ -112,7 +114,7 @@ export function registerDasExtraTools(registry: ActionRegistry) {
         }
         const lines = [`**Editions for ${formatAddress(mint)}** (${result.total} total)`, ''];
         result.editions.forEach((edition: any, i: number) => {
-          lines.push(`${i + 1}. Edition #${edition.edition_number}`);
+          lines.push(`${i + 1}. Edition #${edition.edition}`);
           lines.push(`   Mint: ${formatAddress(edition.mint)}`);
           if (edition.owner) lines.push(`   Owner: ${formatAddress(edition.owner)}`);
         });
