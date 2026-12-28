@@ -2,7 +2,7 @@
 
 ---
 name: helius-jupiter
-version: "1.2.3"
+version: "1.2.4"
 description: >
   Build Solana DeFi applications combining Jupiter APIs with Helius
   infrastructure. Use this skill when: building token swap UIs or trading terminals,
@@ -38,7 +38,7 @@ Before doing anything, verify these:
 
 ```
 You need to install the Helius MCP server first:
-npx helius-mcp@3.1.0  # configure in your MCP client
+npx helius-mcp@3.2.0  # configure in your MCP client
 Then restart your AI assistant so the tools become available.
 ```
 
@@ -197,7 +197,7 @@ These are straightforward data lookups. No reference file needed — just use th
 
 ### Getting Started / Onboarding
 **Read**: `references/helius-onboarding.md`, `references/jupiter-portal.md`
-**MCP tools**: Helius (`setHeliusApiKey`, `generateKeypair`, `signup`, `getAccountStatus`)
+**MCP tools**: Helius (`setHeliusApiToken`, `generateKeypair`, `signup`, `createApiToken`, `getAccountStatus`)
 
 Use this when the user wants to:
 - Create a Helius account or set up API keys
@@ -326,7 +326,7 @@ Follow these rules in ALL implementations:
 - Rate Limits: `https://www.helius.dev/docs/billing/rate-limits.md`
 - Dashboard: `https://dashboard.helius.dev`
 - Full Agent Signup Instructions: `https://dashboard.helius.dev/agents.md`
-- Helius MCP Server: `npx helius-mcp@3.1.0` (configure in your MCP client)
+- Helius MCP Server: `npx helius-mcp@3.2.0` (configure in your MCP client)
 - LaserStream SDK: `github.com/helius-labs/laserstream-sdk`
 
 ### Jupiter

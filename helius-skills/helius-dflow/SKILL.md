@@ -4,7 +4,7 @@ description: Build Solana trading applications combining DFlow trading APIs with
 license: MIT
 metadata:
   author: Helius Labs
-  version: "1.3.3"
+  version: "1.3.4"
   tags:
     - solana
     - trading
@@ -43,7 +43,7 @@ Before doing anything, verify these:
 
 ```
 You need to install the Helius MCP server first:
-claude mcp add helius npx helius-mcp@3.1.0
+claude mcp add helius npx helius-mcp@3.2.0
 Then restart Claude so the tools become available.
 ```
 
@@ -187,7 +187,7 @@ These are straightforward data lookups. No reference file needed — just use th
 
 ### Getting Started / Onboarding
 **Read**: `references/helius-onboarding.md`, `references/dflow-spot-trading.md`
-**MCP tools**: Helius (`setHeliusApiKey`, `generateKeypair`, `signup`, `getAccountStatus`)
+**MCP tools**: Helius (`setHeliusApiToken`, `generateKeypair`, `signup`, `createApiToken`, `getAccountStatus`)
 
 Use this when the user wants to:
 - Create a Helius account or set up API keys
@@ -303,7 +303,7 @@ Follow these rules in ALL implementations:
 - Rate Limits: `https://www.helius.dev/docs/billing/rate-limits.md`
 - Dashboard: `https://dashboard.helius.dev`
 - Full Agent Signup Instructions: `https://dashboard.helius.dev/agents.md`
-- Helius MCP Server: `claude mcp add helius npx helius-mcp@3.1.0`
+- Helius MCP Server: `claude mcp add helius npx helius-mcp@3.2.0`
 - LaserStream SDK: `github.com/helius-labs/laserstream-sdk`
 
 ### DFlow

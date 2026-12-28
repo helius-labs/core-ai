@@ -2,7 +2,7 @@
 name: phantom
 description: Build frontend Solana applications with Phantom Connect SDK and Helius infrastructure. Covers React, React Native, and browser SDK integration, transaction signing via Helius Sender, API key proxying, token gating, NFT minting, crypto payments, real-time updates, and secure frontend architecture.
 metadata:
-  version: "1.0.7"
+  version: "1.0.8"
 ---
 
 # Helius x Phantom — Build Frontend Solana Apps
@@ -24,7 +24,7 @@ If they are NOT available, **STOP**. Do NOT attempt to call Helius APIs via curl
 ```
 The Helius MCP server isn't running. Try restarting Cursor.
 If the problem persists, add it manually via Settings > Cursor Settings > MCP
-with command: npx helius-mcp@3.1.0
+with command: npx helius-mcp@3.2.0
 ```
 
 ### 2. API Key
@@ -186,7 +186,7 @@ These are straightforward data lookups. No reference file needed — just use th
 
 ### Getting Started / Onboarding
 **Read**: `references/helius-onboarding.md`
-**MCP tools**: Helius (`setHeliusApiKey`, `generateKeypair`, `signup`, `getAccountStatus`)
+**MCP tools**: Helius (`setHeliusApiToken`, `generateKeypair`, `signup`, `createApiToken`, `getAccountStatus`)
 
 Use this when the user wants to:
 - Create a Helius account or set up API keys
