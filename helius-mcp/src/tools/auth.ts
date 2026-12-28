@@ -1134,8 +1134,8 @@ function renderProjectWithoutKey(projectId: string): string {
   return (
     `- **Project ID:** \`${projectId}\`\n` +
     `- **API Key:** none yet\n\n` +
-    `Your project is ready. It has no API key yet, and Helius tools need one. ` +
-    `Ask the user whether to create one now; if they agree, call \`createApiToken\`.`
+    `Your project is ready. Ask the user whether to create an API token for this project. ` +
+    `If they agree, call \`heliusAccount\` with \`${JSON.stringify({ action: 'createApiToken', projectId })}\`.`
   );
 }
 
