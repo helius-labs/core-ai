@@ -69,32 +69,32 @@ export function registerBalanceTools(registry: ActionRegistry) {
       const MAX_ASSETS = 100;
       const MAX_PAGES = 10;
 
-      // Helper to fetch a single page with retry on "too big" errors
-      async function fetchPage(page: number, limit: number = PAGE_SIZE): Promise<{ items: Asset[]; hasMore: boolean }> {
-        let currentLimit = limit;
-        while (currentLimit >= 1) {
-          try {
-            const response: PageResponse = await helius.getAssetsByOwner({
-              ownerAddress: address,
-              page,
-              limit: currentLimit,
-              displayOptions: { showFungible: true }
-            });
-            const items = response.items || [];
-            return { items, hasMore: items.length === currentLimit };
-          } catch (err) {
-            const errorMsg = getErrorMessage(err);
-            if (errorMsg.includes('too big') || errorMsg.includes('Response is too big')) {
-              if (currentLimit > 5) currentLimit = 5;
-              else if (currentLimit > 2) currentLimit = 2;
-              else if (currentLimit > 1) currentLimit = 1;
-              else return { items: [], hasMore: false };
-            } else {
-              throw err;
+      // Retry the same ten positions even when the DAS page size changes.
+      async function fetchPage(page: number) {
+        const start = (page - 1) * PAGE_SIZE;
+        for (const limit of [PAGE_SIZE, 5, 2, 1]) {
+          const items: Asset[] = [];
+          let skipped = 0;
+          for (let offset = start; offset < start + PAGE_SIZE; offset += limit) {
+            try {
+              const response: PageResponse = await helius.searchAssets({
+                ownerAddress: address,
+                tokenType: 'fungible',
+                page: offset / limit + 1,
+                limit,
+              });
+              const batch = response.items ?? [];
+              items.push(...batch);
+              if (batch.length < limit) return { items, skipped, hasMore: false };
+            } catch (err) {
+              if (!getErrorMessage(err).includes('too big')) throw err;
+              if (limit > 1) break;
+              skipped++;
             }
           }
+          if (items.length + skipped === PAGE_SIZE) return { items, skipped, hasMore: true };
         }
-        return { items: [], hasMore: false };
+        throw new Error('Unable to fetch token balances');
       }
 
       // Step 1: Fetch first page to probe
@@ -108,46 +108,31 @@ export function registerBalanceTools(registry: ActionRegistry) {
       }
       const allAssets: Asset[] = [...firstResult.items];
 
-      if (allAssets.length === 0) {
-        return mcpText(`**Token Balances for ${formatAddress(address)}**\n\nNo tokens found.`);
+      let skipped = firstResult.skipped;
+      let failedPages = 0;
+      if (firstResult.hasMore) {
+        const pages = Array.from({ length: MAX_PAGES - 1 }, (_, i) => fetchPage(i + 2));
+        for (const result of await Promise.allSettled(pages)) {
+          if (result.status === 'rejected') {
+            failedPages++;
+          } else {
+            allAssets.push(...result.value.items);
+            skipped += result.value.skipped;
+            if (!result.value.hasMore) break;
+          }
+        }
       }
 
-      // Step 2: If first page is full, fetch remaining pages in parallel
-      if (firstResult.hasMore && allAssets.length < MAX_ASSETS) {
-        let currentPage = 2;
-        let hasMorePages = true;
-        const BATCH_SIZE = 15;
-
-        while (hasMorePages && allAssets.length < MAX_ASSETS && currentPage <= MAX_PAGES) {
-          const batchPages = Array.from(
-            { length: Math.min(BATCH_SIZE, MAX_PAGES - currentPage + 1) },
-            (_, i) => currentPage + i
-          );
-
-          const results = await Promise.allSettled(batchPages.map(page => fetchPage(page)));
-
-          let pagesWithData = 0;
-          let lastPageWithData = -1;
-
-          for (let i = 0; i < results.length; i++) {
-            const result = results[i];
-            if (result.status === 'fulfilled' && result.value.items.length > 0) {
-              allAssets.push(...result.value.items);
-              pagesWithData++;
-              lastPageWithData = i;
-            }
-          }
-
-          hasMorePages = pagesWithData > 0 && lastPageWithData === batchPages.length - 1;
-          currentPage += batchPages.length;
-        }
+      const incomplete = skipped > 0 || failedPages > 0;
+      if (!incomplete && allAssets.length === 0) {
+        return mcpText(`**Token Balances for ${formatAddress(address)}**\n\nNo tokens found.`);
       }
 
       const fungibleTokens = allAssets.filter((asset) =>
         asset.interface === 'FungibleToken' || asset.interface === 'FungibleAsset'
       );
 
-      if (fungibleTokens.length === 0) {
+      if (!incomplete && fungibleTokens.length === 0) {
         return mcpText(`**Token Balances for ${formatAddress(address)}**\n\nNo fungible tokens found.`);
       }
 
@@ -209,8 +194,11 @@ export function registerBalanceTools(registry: ActionRegistry) {
       });
 
       let header = `**Token Balances for ${formatAddress(address)}** (${fungibleTokens.length} tokens)`;
-      if (allAssets.length >= MAX_ASSETS) {
-        header += ` — showing first ${MAX_ASSETS} assets`;
+      if (allAssets.length + skipped >= MAX_ASSETS) {
+        header += ` — showing first ${MAX_ASSETS} tokens`;
+      }
+      if (incomplete) {
+        header += `\nToken list and total value are incomplete (${skipped} oversized tokens skipped, ${failedPages} pages failed).`;
       }
       if (totalUsdValue > 0) {
         header += `\n**Total Value:** $${totalUsdValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
