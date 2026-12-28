@@ -106,7 +106,8 @@ program
   })
   .hook('postAction', (_thisCommand, actionCommand) => {
     const cmd = actionCommand.name();
-    if (!actionCommand.opts().json && cmd !== 'feedback') {
+    // A parent command can consume --json even when it follows the subcommand.
+    if (!actionCommand.optsWithGlobals().json && cmd !== 'feedback') {
       printFeedbackPrompt(cmd);
     }
   });
@@ -336,10 +337,10 @@ Examples:
   $ helius apitokens create
   $ helius apitokens create --name "CI"
   $ helius apitokens create proj_abc123 --json`)
-    .action(function(this: any, projectId: string) {
+    .action(function(this: Command, projectId?: string) {
       warn(" create");
-      const o = this.opts();
-      return createApiKeyCommand(projectId, { name: o.name, json: o.json || process.argv.includes("--json") });
+      const { name, json } = this.optsWithGlobals();
+      return createApiKeyCommand(projectId, { name, json });
     });
 
   listCmd
