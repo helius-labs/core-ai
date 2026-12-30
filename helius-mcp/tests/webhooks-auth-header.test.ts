@@ -64,4 +64,23 @@ describe('webhook authHeader', () => {
     expect(output).toContain('authHeader must not be blank');
     for (const method of Object.values(webhooks)) expect(method).not.toHaveBeenCalled();
   });
+
+  // A 400 body is parsed as JSON before it is shown; a 500 is shown as is. The
+  // quoted header is escaped in the body, so it does not appear there verbatim.
+  it.each([
+    ['createWebhook', 'create', config],
+    ['updateWebhook', 'update', { webhookID: ID }],
+  ].flatMap(([action, method, params]) => [400, 500].flatMap((status) =>
+    [SECRET, 'Bearer "fixture-secret"'].map((header) => [action, status, header, method, params] as const),
+  )) as [string, number, string, 'create' | 'update', Record<string, unknown>][])(
+    '%s redacts the header from a %s API error (%s)',
+    async (action, status, authHeader, method, params) => {
+      const body = JSON.stringify({ message: `bad authHeader: ${authHeader}` });
+      webhooks[method].mockRejectedValue(new Error(`HTTP error! status: ${status} - ${body}`));
+      const output = await call(action, { ...params, authHeader });
+      expect(webhooks[method]).toHaveBeenCalled();
+      expect(output).toContain('bad authHeader: [redacted]');
+      expect(output).not.toContain('fixture-secret');
+    },
+  );
 });

@@ -1,7 +1,8 @@
 // Preload into the real CLI. Serves one webhook. Like the API, it leaves the
 // addresses out of the list and rejects a write missing any required field.
 // Unlike the API, it echoes the auth header, to test that the CLI never prints it.
-// Logs each webhook request.
+// With FIXTURE_ERROR_STATUS set, every write fails with that status and echoes
+// the auth header in the error. Logs each webhook request.
 const webhook = {
   webhookID: "wh-1",
   webhookURL: "https://example.com/hook",
@@ -21,6 +22,10 @@ globalThis.fetch = async (url, { method = "GET", body } = {}) => {
   }
   if (method !== "GET" && required.some((field) => !sent[field])) {
     return Response.json({ message: "missing field", statusCode: 400 }, { status: 400 });
+  }
+  const errorStatus = Number(process.env.FIXTURE_ERROR_STATUS);
+  if (method !== "GET" && errorStatus) {
+    return Response.json({ message: `bad authHeader: ${sent.authHeader}` }, { status: errorStatus });
   }
   return Response.json({ ...webhook, ...sent });
 };

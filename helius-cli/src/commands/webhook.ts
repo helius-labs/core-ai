@@ -31,6 +31,28 @@ function withoutAuthHeader(webhook: object): object {
   return rest;
 }
 
+/**
+ * Run an API call that sends the auth header, and redact the header from any
+ * error it throws. This wraps the call itself because the retry spinner and the
+ * --debug stack print the error too. An error body is usually JSON, so the
+ * header's JSON-escaped form is redacted as well.
+ */
+async function redactingAuthHeader<T>(authHeader: string | undefined, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!authHeader) throw error;
+    const redact = (text: string) =>
+      text.replaceAll(authHeader, "[redacted]").replaceAll(JSON.stringify(authHeader).slice(1, -1), "[redacted]");
+    if (!(error instanceof Error)) throw redact(String(error));
+    // Edited in place to keep the error's class, which decides the exit code.
+    const { message, stack } = error;
+    error.message = redact(message);
+    if (stack) error.stack = redact(stack);
+    throw error;
+  }
+}
+
 export async function webhookListCommand(options: WebhookOptions = {}): Promise<void> {
   const spinner = createSpinner(options);
   try {
@@ -112,13 +134,13 @@ export async function webhookCreateCommand(options: WebhookOptions & {
     }
 
     const helius = await setupClient(spinner, options, "Creating webhook...");
-    const result = await withRetry(() => helius.webhooks.create({
+    const result = await withRetry(() => redactingAuthHeader(authHeader, () => helius.webhooks.create({
       webhookURL: options.url,
       accountAddresses,
       transactionTypes: transactionTypes as any,
       webhookType,
       ...(authHeader ? { authHeader } : {}),
-    }), options, spinner) as any;
+    })), options, spinner) as any;
     spinner?.stop();
 
     if (options.json) { outputJson(withoutAuthHeader(result)); return; }
@@ -171,13 +193,13 @@ export async function webhookUpdateCommand(webhookId: string, options: WebhookOp
     // The API replaces the whole webhook and rejects a partial body, so fill in
     // whatever the caller did not change. An omitted authHeader keeps the saved one.
     const existing = await withRetry(() => helius.webhooks.get(webhookId), options, spinner);
-    const result = await withRetry(() => helius.webhooks.update(webhookId, {
+    const result = await withRetry(() => redactingAuthHeader(authHeader, () => helius.webhooks.update(webhookId, {
       webhookURL: existing.webhookURL,
       webhookType: existing.webhookType,
       accountAddresses: existing.accountAddresses,
       transactionTypes: existing.transactionTypes,
       ...params,
-    }), options, spinner);
+    })), options, spinner);
     spinner?.stop();
 
     if (options.json) { outputJson(withoutAuthHeader(result)); return; }

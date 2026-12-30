@@ -24,6 +24,18 @@ function webhookStatus(active: boolean | undefined): string {
 /** Blank is an error rather than "omitted", which would create or keep a webhook without the secret the caller meant to set. */
 const authHeaderField = () => z.string().trim().min(1, 'must not be blank').optional();
 
+/**
+ * Redact the submitted auth header from an API error, which may echo it. The
+ * error body is usually JSON, so the header's JSON-escaped form goes too.
+ */
+function withoutAuthHeader(err: unknown, authHeader: string | undefined): unknown {
+  if (!authHeader || !(err instanceof Error)) return err;
+  err.message = err.message
+    .replaceAll(authHeader, '[redacted]')
+    .replaceAll(JSON.stringify(authHeader).slice(1, -1), '[redacted]');
+  return err;
+}
+
 export function registerWebhookTools(registry: ActionRegistry) {
   registry.registerAction(
     'getAllWebhooks',
@@ -138,7 +150,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
 
         return mcpText(`✅ **Webhook Created**\n\n**ID:** ${webhook.webhookID}\n**URL:** ${webhook.webhookURL}\n**Monitoring:** ${accountAddresses.length} address(es)`);
       } catch (err) {
-        return handleToolError(err, 'Error creating webhook', [
+        return handleToolError(withoutAuthHeader(err, authHeader), 'Error creating webhook', [
           http400Error('Create Webhook Error'),
         ]);
       }
@@ -194,7 +206,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
 
         return mcpText(`✅ **Webhook Updated**\n\n**ID:** ${webhook.webhookID}\n**URL:** ${webhook.webhookURL}`);
       } catch (err) {
-        return handleToolError(err, 'Error updating webhook', [
+        return handleToolError(withoutAuthHeader(err, authHeader), 'Error updating webhook', [
           http404Error('Webhook Update', `Webhook not found. The ID "${webhookID}" does not exist. Use getAllWebhooks to list your webhooks.`),
           http400Error('Update Webhook Error'),
         ]);

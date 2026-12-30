@@ -14,6 +14,10 @@ const saved = {
 };
 
 function webhook(...args: string[]) {
+  return webhookWithEnv({}, ...args);
+}
+
+function webhookWithEnv(env: Record<string, string>, ...args: string[]) {
   const home = mkdtempSync(join(tmpdir(), "helius-webhook-"));
   try {
     const { status, stdout, stderr } = spawnSync(
@@ -23,7 +27,7 @@ function webhook(...args: string[]) {
         cwd: join(__dirname, ".."),
         encoding: "utf8",
         timeout: 10_000,
-        env: { HOME: home, USERPROFILE: home, HELIUS_API_TOKEN: "hts_offline_fixture", HOOK_AUTH: SECRET, EMPTY_AUTH: " " },
+        env: { HOME: home, USERPROFILE: home, HELIUS_API_TOKEN: "hts_offline_fixture", HOOK_AUTH: SECRET, EMPTY_AUTH: " ", ...env },
       },
     );
     const requests = [...stderr.matchAll(/^fixture: (.*)$/gm)].map((match) => JSON.parse(match[1]));
@@ -76,6 +80,28 @@ describe("--auth-header-env", () => {
       expect(printed).not.toContain(SECRET);
     },
   );
+
+  // The quotes are escaped in the API's JSON error body, so the header does not appear there verbatim.
+  it.each(modes.flatMap(([name, mode, args]) => [
+    [name, mode, "plain", args, SECRET],
+    [name, mode, "quoted", args, 'Bearer "fixture-secret"'],
+  ] as const))("%s redacts it from an API error (%s, %s header)", (_name, _mode, _kind, args, header) => {
+    const { status, printed } = webhookWithEnv(
+      { HOOK_AUTH: header, FIXTURE_ERROR_STATUS: "400" }, "--debug", ...args, "--auth-header-env", "HOOK_AUTH",
+    );
+    expect(status).toBe(53);
+    expect(printed).toContain("bad authHeader: [redacted]");
+    expect(printed).not.toContain("fixture-secret");
+  });
+
+  it.each(commands)("%s redacts it from the retry message", (_name, args) => {
+    const { status, printed } = webhookWithEnv(
+      { FIXTURE_ERROR_STATUS: "500" }, "--retry", "1", ...args, "--auth-header-env", "HOOK_AUTH",
+    );
+    expect(status).toBe(57);
+    expect(printed).toMatch(/bad authHeader: \[redacted\].*retrying/);
+    expect(printed).not.toContain("fixture-secret");
+  });
 
   it.each(commands.flatMap(([name, args]) => [
     [name, "a missing variable", args, "MISSING_AUTH", "MISSING_AUTH"],
