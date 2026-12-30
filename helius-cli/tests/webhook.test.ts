@@ -85,12 +85,13 @@ describe("--auth-header-env", () => {
   it.each(modes.flatMap(([name, mode, args]) => [
     [name, mode, "plain", args, SECRET],
     [name, mode, "quoted", args, 'Bearer "fixture-secret"'],
+    [name, mode, "schemeless", args, "fixture-secret"],
   ] as const))("%s redacts it from an API error (%s, %s header)", (_name, _mode, _kind, args, header) => {
     const { status, printed } = webhookWithEnv(
       { HOOK_AUTH: header, FIXTURE_ERROR_STATUS: "400" }, "--debug", ...args, "--auth-header-env", "HOOK_AUTH",
     );
     expect(status).toBe(53);
-    expect(printed).toContain("bad authHeader: [redacted]");
+    expect(printed).toContain("bad authHeader: [redacted], credential: [redacted]");
     expect(printed).not.toContain("fixture-secret");
   });
 

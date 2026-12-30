@@ -71,15 +71,15 @@ describe('webhook authHeader', () => {
     ['createWebhook', 'create', config],
     ['updateWebhook', 'update', { webhookID: ID }],
   ].flatMap(([action, method, params]) => [400, 500].flatMap((status) =>
-    [SECRET, 'Bearer "fixture-secret"'].map((header) => [action, status, header, method, params] as const),
+    [SECRET, 'Bearer "fixture-secret"', 'fixture-secret'].map((header) => [action, status, header, method, params] as const),
   )) as [string, number, string, 'create' | 'update', Record<string, unknown>][])(
     '%s redacts the header from a %s API error (%s)',
     async (action, status, authHeader, method, params) => {
-      const body = JSON.stringify({ message: `bad authHeader: ${authHeader}` });
+      const body = JSON.stringify({ message: `bad authHeader: ${authHeader}, credential: ${authHeader.replace('Bearer ', '')}` });
       webhooks[method].mockRejectedValue(new Error(`HTTP error! status: ${status} - ${body}`));
       const output = await call(action, { ...params, authHeader });
       expect(webhooks[method]).toHaveBeenCalled();
-      expect(output).toContain('bad authHeader: [redacted]');
+      expect(output).toContain('bad authHeader: [redacted], credential: [redacted]');
       expect(output).not.toContain('fixture-secret');
     },
   );

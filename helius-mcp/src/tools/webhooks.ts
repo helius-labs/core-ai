@@ -25,14 +25,16 @@ function webhookStatus(active: boolean | undefined): string {
 const authHeaderField = () => z.string().trim().min(1, 'must not be blank').optional();
 
 /**
- * Redact the submitted auth header from an API error, which may echo it. The
- * error body is usually JSON, so the header's JSON-escaped form goes too.
+ * Redact the submitted auth header from an API error, which may echo it, and
+ * also its credential alone, without the scheme ("Bearer"). The error body is
+ * usually JSON, so the JSON-escaped form of each goes too.
  */
 function withoutAuthHeader(err: unknown, authHeader: string | undefined): unknown {
   if (!authHeader || !(err instanceof Error)) return err;
-  err.message = err.message
-    .replaceAll(authHeader, '[redacted]')
-    .replaceAll(JSON.stringify(authHeader).slice(1, -1), '[redacted]');
+  const credential = authHeader.replace(/^\S+\s+/, '');
+  err.message = [authHeader, credential]
+    .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])
+    .reduce((out, secret) => out.replaceAll(secret, '[redacted]'), err.message);
   return err;
 }
 

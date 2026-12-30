@@ -2,7 +2,7 @@
 // addresses out of the list and rejects a write missing any required field.
 // Unlike the API, it echoes the auth header, to test that the CLI never prints it.
 // With FIXTURE_ERROR_STATUS set, every write fails with that status and echoes
-// the auth header in the error. Logs each webhook request.
+// the auth header in the error, whole and without its scheme. Logs each webhook request.
 const webhook = {
   webhookID: "wh-1",
   webhookURL: "https://example.com/hook",
@@ -25,7 +25,7 @@ globalThis.fetch = async (url, { method = "GET", body } = {}) => {
   }
   const errorStatus = Number(process.env.FIXTURE_ERROR_STATUS);
   if (method !== "GET" && errorStatus) {
-    return Response.json({ message: `bad authHeader: ${sent.authHeader}` }, { status: errorStatus });
+    return Response.json({ message: `bad authHeader: ${sent.authHeader}, credential: ${sent.authHeader.replace("Bearer ", "")}` }, { status: errorStatus });
   }
   return Response.json({ ...webhook, ...sent });
 };

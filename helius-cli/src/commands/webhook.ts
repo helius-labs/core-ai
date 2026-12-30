@@ -32,23 +32,32 @@ function withoutAuthHeader(webhook: object): object {
 }
 
 /**
+ * Redact the auth header from text, and also its credential alone, without the
+ * scheme ("Bearer"). An API error body is usually JSON, so the JSON-escaped form
+ * of each goes too.
+ */
+function redactAuthHeader(text: string, authHeader: string): string {
+  const credential = authHeader.replace(/^\S+\s+/, "");
+  return [authHeader, credential]
+    .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])
+    .reduce((out, secret) => out.replaceAll(secret, "[redacted]"), text);
+}
+
+/**
  * Run an API call that sends the auth header, and redact the header from any
  * error it throws. This wraps the call itself because the retry spinner and the
- * --debug stack print the error too. An error body is usually JSON, so the
- * header's JSON-escaped form is redacted as well.
+ * --debug stack print the error too.
  */
 async function redactingAuthHeader<T>(authHeader: string | undefined, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
     if (!authHeader) throw error;
-    const redact = (text: string) =>
-      text.replaceAll(authHeader, "[redacted]").replaceAll(JSON.stringify(authHeader).slice(1, -1), "[redacted]");
-    if (!(error instanceof Error)) throw redact(String(error));
+    if (!(error instanceof Error)) throw redactAuthHeader(String(error), authHeader);
     // Edited in place to keep the error's class, which decides the exit code.
     const { message, stack } = error;
-    error.message = redact(message);
-    if (stack) error.stack = redact(stack);
+    error.message = redactAuthHeader(message, authHeader);
+    if (stack) error.stack = redactAuthHeader(stack, authHeader);
     throw error;
   }
 }
