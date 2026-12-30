@@ -109,7 +109,7 @@ export async function webhookCreateCommand(options: WebhookOptions & {
 }
 
 export async function webhookUpdateCommand(webhookId: string, options: WebhookOptions & {
-  url?: string; accounts?: string; types?: string;
+  url?: string; accounts?: string; types?: string; authHeader?: string;
 }): Promise<void> {
   const spinner = createSpinner(options);
   try {
@@ -122,19 +122,37 @@ export async function webhookUpdateCommand(webhookId: string, options: WebhookOp
     if (options.url) params.webhookURL = options.url;
     if (options.accounts) params.accountAddresses = options.accounts.split(",").map((s: string) => s.trim()).filter(Boolean);
     if (options.types) params.transactionTypes = options.types.split(",").map((s: string) => s.trim()).filter(Boolean);
+    if (options.authHeader) params.authHeader = options.authHeader;
+
+    if (Object.keys(params).length === 0) {
+      spinner?.stop();
+      exitWithError("INVALID_INPUT", "Nothing to update. Pass --url, --accounts, --types, or --auth-header.", undefined, !!options.json);
+    }
 
     if (options.dryRun) {
       spinner?.succeed("Dry run — webhook not updated");
-      if (options.json) { outputJson({ dryRun: true, webhookID: webhookId, changes: params }); return; }
+      // The auth header is a secret, so the preview only says that it would change.
+      const changes = params.authHeader ? { ...params, authHeader: "[redacted]" } : params;
+      if (options.json) { outputJson({ dryRun: true, webhookID: webhookId, changes }); return; }
       console.log(chalk.yellow(`\n  Dry run — webhook ${webhookId} would be updated with:`));
       if (params.webhookURL) console.log(`    ${chalk.gray("URL:")}      ${params.webhookURL}`);
       if (params.accountAddresses) console.log(`    ${chalk.gray("Accounts:")} ${params.accountAddresses.length} address(es)`);
       if (params.transactionTypes) console.log(`    ${chalk.gray("Types:")}    ${params.transactionTypes.join(", ")}`);
+      if (changes.authHeader) console.log(`    ${chalk.gray("Auth:")}     ${changes.authHeader}`);
       return;
     }
 
     const helius = await setupClient(spinner, options, "Updating webhook...");
-    const result = await withRetry(() => helius.webhooks.update(webhookId, params), options, spinner);
+    // The API replaces the whole webhook and rejects a partial body, so fill in
+    // whatever the caller did not change. An omitted authHeader keeps the saved one.
+    const existing = await withRetry(() => helius.webhooks.get(webhookId), options, spinner);
+    const result = await withRetry(() => helius.webhooks.update(webhookId, {
+      webhookURL: existing.webhookURL,
+      webhookType: existing.webhookType,
+      accountAddresses: existing.accountAddresses,
+      transactionTypes: existing.transactionTypes,
+      ...params,
+    }), options, spinner);
     spinner?.stop();
 
     if (options.json) { outputJson(result); return; }

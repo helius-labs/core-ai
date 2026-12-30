@@ -186,7 +186,7 @@ helius config clear                  # Reset config
 | `helius webhook list` | List all webhooks |
 | `helius webhook get <id>` | Get webhook details |
 | `helius webhook create` | Create a webhook (`--url`, `--accounts`, `--types` required) |
-| `helius webhook update <id>` | Update a webhook |
+| `helius webhook update <id>` | Update a webhook (any of `--url`, `--accounts`, `--types`, `--auth-header`) |
 | `helius webhook delete <id>` | Delete a webhook |
 
 ### Program Accounts

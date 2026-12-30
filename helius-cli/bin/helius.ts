@@ -953,12 +953,14 @@ webhookCmd
   .option("--url <url>", "New webhook URL")
   .option("--accounts <addrs>", "New comma-separated addresses")
   .option("--types <types>", "New comma-separated transaction types")
+  .option("--auth-header <value>", "New Authorization header sent with each delivery (omit to keep the saved one)")
   .option("--dry-run", "Preview changes without updating")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:
   $ helius webhook update wh_abc123 --url https://example.com/new-hook
-  $ helius webhook update wh_abc123 --accounts addr1,addr2 --json`)
+  $ helius webhook update wh_abc123 --accounts addr1,addr2 --json
+  $ helius webhook update wh_abc123 --url https://example.com/new-hook --auth-header "Bearer $WEBHOOK_SECRET"`)
   .action(function(this: any, id: string) { webhookUpdateCommand(id, opts(this)); });
 
 webhookCmd
