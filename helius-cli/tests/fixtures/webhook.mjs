@@ -1,5 +1,6 @@
 // Preload into the real CLI. Serves one webhook. Like the API, it leaves the
 // addresses out of the list and rejects a write missing any required field.
+// Unlike the API, it echoes the auth header, to test that the CLI never prints it.
 // Logs each webhook request.
 const webhook = {
   webhookID: "wh-1",
@@ -21,5 +22,5 @@ globalThis.fetch = async (url, { method = "GET", body } = {}) => {
   if (method !== "GET" && required.some((field) => !sent[field])) {
     return Response.json({ message: "missing field", statusCode: 400 }, { status: 400 });
   }
-  return Response.json({ ...webhook, ...sent, authHeader: undefined });
+  return Response.json({ ...webhook, ...sent });
 };

@@ -48,4 +48,20 @@ describe('webhook authHeader', () => {
     expect(webhooks.create).toHaveBeenCalledWith({ ...config, authHeader: SECRET });
     expect(output).not.toContain(SECRET);
   });
+
+  it('createWebhook leaves the header out when none is given', async () => {
+    await call('createWebhook', config);
+    expect(webhooks.create).toHaveBeenCalledWith(config);
+  });
+
+  it.each([
+    ['createWebhook', 'empty', config, ''],
+    ['createWebhook', 'whitespace-only', config, ' \t'],
+    ['updateWebhook', 'empty', { webhookID: ID }, ''],
+    ['updateWebhook', 'whitespace-only', { webhookID: ID }, ' \t'],
+  ])('%s rejects an %s header before any API call', async (action, _kind, params, authHeader) => {
+    const output = await call(action, { ...params, authHeader });
+    expect(output).toContain('authHeader must not be blank');
+    for (const method of Object.values(webhooks)) expect(method).not.toHaveBeenCalled();
+  });
 });

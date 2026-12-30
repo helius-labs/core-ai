@@ -57,14 +57,16 @@ describe("--auth-header-env", () => {
   const create = ["create", "--url", saved.webhookURL, "--accounts", ADDRESS, "--types", "ANY", "--webhook-type", "raw"];
   const commands: [string, string[]][] = [["create", create], ["update", ["update", "wh-1"]]];
 
-  it.each(commands)("%s sends the variable's value without printing it", (_name, args) => {
+  const modes = commands.flatMap(([name, args]) => [[name, "text", args], [name, "--json", [...args, "--json"]]] as const);
+
+  it.each(modes)("%s sends the variable's value without printing it (%s)", (_name, _mode, args) => {
     const { status, stderr, requests, printed } = webhook(...args, "--auth-header-env", "HOOK_AUTH");
     expect(status, stderr).toBe(0);
     expect(requests.at(-1).body).toEqual({ ...saved, authHeader: SECRET });
     expect(printed).not.toContain(SECRET);
   });
 
-  it.each(commands.flatMap(([name, args]) => [[name, "text", args], [name, "--json", [...args, "--json"]]] as const))(
+  it.each(modes)(
     "%s redacts it in a %s dry run",
     (_name, _mode, args) => {
       const { status, stderr, requests, printed } = webhook(...args, "--auth-header-env", "HOOK_AUTH", "--dry-run");
@@ -75,10 +77,16 @@ describe("--auth-header-env", () => {
     },
   );
 
-  it.each(["MISSING_AUTH", "EMPTY_AUTH"])("exits before any request when %s has no value", (name) => {
-    const { status, stdout, requests } = webhook("update", "wh-1", "--auth-header-env", name, "--json");
+  it.each(commands.flatMap(([name, args]) => [
+    [name, "a missing variable", args, "MISSING_AUTH", "MISSING_AUTH"],
+    [name, "a whitespace-only variable", args, "EMPTY_AUTH", "EMPTY_AUTH"],
+    [name, "an empty name", args, "", "--auth-header-env"],
+    [name, "a whitespace-only name", args, " ", "--auth-header-env"],
+  ] as const))("%s exits before any request when given %s", (_name, _case, args, variable, message) => {
+    // The --url makes the update valid without the header, so only the header check can stop it.
+    const { status, stdout, requests } = webhook(...args, "--url", saved.webhookURL, "--auth-header-env", variable, "--json");
     expect(status).toBe(53);
-    expect(JSON.parse(stdout).error).toContain(name);
+    expect(JSON.parse(stdout)).toMatchObject({ error_code: "INVALID_INPUT", error: expect.stringContaining(message) });
     expect(requests).toEqual([]);
   });
 });

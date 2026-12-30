@@ -68,7 +68,7 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
 
   // heliusStreaming
   createWebhook: 'Create a webhook that POSTs parsed transactions for the given addresses to your URL. 100 credits, plus 1 per delivered event.',
-  getAllWebhooks: 'List your webhooks with IDs, URLs, addresses, and whether each is enabled. 100 credits.',
+  getAllWebhooks: 'List your webhooks with IDs, URLs, and whether each is enabled. Use getWebhookByID for addresses. 100 credits.',
   getWebhookByID: 'One webhook\'s configuration. 100 credits.',
   updateWebhook: 'Change a webhook\'s URL, addresses, transaction types, or auth header; a list you pass replaces the old one. 100 credits.',
   deleteWebhook: 'Permanently delete a webhook and stop its deliveries. 100 credits.',

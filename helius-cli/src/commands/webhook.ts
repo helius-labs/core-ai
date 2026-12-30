@@ -14,12 +14,21 @@ interface WebhookOptions extends OutputOptions, ResolveOptions, RetryOptions {
  * It is a secret, so it is never taken as a flag value, which shells save.
  */
 function readAuthHeader(options: WebhookOptions & { authHeaderEnv?: string }): string | undefined {
-  if (!options.authHeaderEnv) return undefined;
+  if (options.authHeaderEnv === undefined) return undefined;
+  if (!options.authHeaderEnv.trim()) {
+    exitWithError("INVALID_INPUT", "--auth-header-env needs the name of an environment variable.", undefined, !!options.json);
+  }
   const value = process.env[options.authHeaderEnv]?.trim();
   if (!value) {
     exitWithError("INVALID_INPUT", `Environment variable ${options.authHeaderEnv} is not set or is empty.`, undefined, !!options.json);
   }
   return value;
+}
+
+/** The API leaves the auth header out of its responses. Drop it anyway, so a secret can never reach stdout. */
+function withoutAuthHeader(webhook: object): object {
+  const { authHeader: _authHeader, ...rest } = webhook as { authHeader?: string };
+  return rest;
 }
 
 export async function webhookListCommand(options: WebhookOptions = {}): Promise<void> {
@@ -112,7 +121,7 @@ export async function webhookCreateCommand(options: WebhookOptions & {
     }), options, spinner) as any;
     spinner?.stop();
 
-    if (options.json) { outputJson(result); return; }
+    if (options.json) { outputJson(withoutAuthHeader(result)); return; }
 
     console.log(chalk.green("\nWebhook created successfully!\n"));
     console.log(`  ${chalk.gray("ID:")}   ${chalk.cyan(result.webhookID)}`);
@@ -171,7 +180,7 @@ export async function webhookUpdateCommand(webhookId: string, options: WebhookOp
     }), options, spinner);
     spinner?.stop();
 
-    if (options.json) { outputJson(result); return; }
+    if (options.json) { outputJson(withoutAuthHeader(result)); return; }
 
     console.log(chalk.green(`\nWebhook ${webhookId} updated successfully!`));
   } catch (error) {

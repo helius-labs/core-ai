@@ -21,10 +21,13 @@ function webhookStatus(active: boolean | undefined): string {
   return `**disabled**, no deliveries (${fix})`;
 }
 
+/** Blank is an error rather than "omitted", which would create or keep a webhook without the secret the caller meant to set. */
+const authHeaderField = () => z.string().trim().min(1, 'must not be blank').optional();
+
 export function registerWebhookTools(registry: ActionRegistry) {
   registry.registerAction(
     'getAllWebhooks',
-    'List all webhooks for your Helius account, enabled or disabled. Shows webhook IDs, URLs, monitored addresses, and whether each is receiving deliveries. Credit cost: 100 credits/call (management operation).',
+    'List all webhooks for your Helius account, enabled or disabled. Shows webhook IDs, URLs, and whether each is receiving deliveries. Use getWebhookByID for the monitored addresses. Credit cost: 100 credits/call (management operation).',
     {},
     async (_args, extra) => {
       const ctx = contextFromExtra(extra);
@@ -106,7 +109,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
       webhookType: z.string().describe('Webhook type - use "enhanced" for parsed transaction data with descriptions'),
       accountAddresses: z.array(z.string()).describe('Array of Solana addresses to monitor (base58 encoded, up to 100,000 per webhook)'),
       transactionTypes: z.array(z.string()).optional().describe('Transaction types to monitor - e.g. ["SWAP", "NFT_SALE"]. Use ["ANY"] to receive all types. Common types: NFT_SALE, NFT_MINT, SWAP, TRANSFER, STAKE_TOKEN, UNSTAKE_TOKEN, BUY, SELL, TOKEN_MINT'),
-      authHeader: z.string().optional().describe('Secret sent as the Authorization header of each delivery, so the endpoint can verify the sender')
+      authHeader: authHeaderField().describe('Secret sent as the Authorization header of each delivery, so the endpoint can verify the sender')
     },
     async ({ webhookURL, webhookType, accountAddresses, transactionTypes, authHeader }, extra) => {
       const ctx = contextFromExtra(extra);
@@ -151,7 +154,7 @@ export function registerWebhookTools(registry: ActionRegistry) {
       webhookType: z.string().optional().describe('Webhook type (required by the Helius API for updates)'),
       accountAddresses: z.array(z.string()).optional().describe('New list of addresses to monitor (base58 encoded, replaces existing list, up to 100,000 per webhook)'),
       transactionTypes: z.array(z.string()).optional().describe('New transaction type filters - e.g. ["SWAP", "NFT_SALE"]. Replaces existing filters.'),
-      authHeader: z.string().optional().describe('New secret sent as the Authorization header of each delivery. Omit to keep the saved one')
+      authHeader: authHeaderField().describe('New secret sent as the Authorization header of each delivery. Omit to keep the saved one')
     },
     async ({ webhookID, webhookURL, webhookType, accountAddresses, transactionTypes, authHeader }, extra) => {
       const ctx = contextFromExtra(extra);
