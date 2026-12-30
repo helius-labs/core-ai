@@ -9,6 +9,19 @@ interface WebhookOptions extends OutputOptions, ResolveOptions, RetryOptions {
   yes?: boolean;
 }
 
+/**
+ * Read the webhook auth header from the environment variable the caller names.
+ * It is a secret, so it is never taken as a flag value, which shells save.
+ */
+function readAuthHeader(options: WebhookOptions & { authHeaderEnv?: string }): string | undefined {
+  if (!options.authHeaderEnv) return undefined;
+  const value = process.env[options.authHeaderEnv]?.trim();
+  if (!value) {
+    exitWithError("INVALID_INPUT", `Environment variable ${options.authHeaderEnv} is not set or is empty.`, undefined, !!options.json);
+  }
+  return value;
+}
+
 export async function webhookListCommand(options: WebhookOptions = {}): Promise<void> {
   const spinner = createSpinner(options);
   try {
@@ -29,7 +42,6 @@ export async function webhookListCommand(options: WebhookOptions = {}): Promise<
       console.log(`  ${chalk.cyan(wh.webhookID)}`);
       console.log(`    ${chalk.gray("URL:")}   ${wh.webhookURL || "N/A"}`);
       console.log(`    ${chalk.gray("Type:")}  ${wh.webhookType ? formatEnumLabel(wh.webhookType) : "N/A"}`);
-      console.log(`    ${chalk.gray("Addrs:")} ${(wh.accountAddresses || []).length} address(es)`);
       console.log(`    ${chalk.gray("Types:")} ${(wh.transactionTypes || []).map(formatEnumLabel).join(", ") || "ANY"}`);
       console.log();
     }
@@ -64,7 +76,7 @@ export async function webhookGetCommand(webhookId: string, options: WebhookOptio
 }
 
 export async function webhookCreateCommand(options: WebhookOptions & {
-  url: string; accounts: string; types: string; webhookType?: string;
+  url: string; accounts: string; types: string; webhookType?: string; authHeaderEnv?: string;
 }): Promise<void> {
   const spinner = createSpinner(options);
   try {
@@ -75,16 +87,18 @@ export async function webhookCreateCommand(options: WebhookOptions & {
     const accountAddresses = options.accounts.split(",").map((s: string) => s.trim()).filter(Boolean);
     const transactionTypes = options.types.split(",").map((s: string) => s.trim()).filter(Boolean);
     const webhookType = (options.webhookType || "enhanced") as any;
+    const authHeader = readAuthHeader(options);
 
     if (options.dryRun) {
       spinner?.succeed("Dry run — webhook not created");
-      const preview = { webhookURL: options.url, accountAddresses, transactionTypes, webhookType: options.webhookType || "enhanced" };
+      const preview = { webhookURL: options.url, accountAddresses, transactionTypes, webhookType: options.webhookType || "enhanced", ...(authHeader ? { authHeader: "[redacted]" } : {}) };
       if (options.json) { outputJson({ dryRun: true, ...preview }); return; }
       console.log(chalk.yellow("\n  Dry run — webhook would be created with:"));
       console.log(`    ${chalk.gray("URL:")}      ${preview.webhookURL}`);
       console.log(`    ${chalk.gray("Accounts:")} ${accountAddresses.length} address(es)`);
       console.log(`    ${chalk.gray("Types:")}    ${transactionTypes.join(", ")}`);
       console.log(`    ${chalk.gray("Type:")}     ${formatEnumLabel(preview.webhookType)}`);
+      if (preview.authHeader) console.log(`    ${chalk.gray("Auth:")}     ${preview.authHeader}`);
       return;
     }
 
@@ -94,6 +108,7 @@ export async function webhookCreateCommand(options: WebhookOptions & {
       accountAddresses,
       transactionTypes: transactionTypes as any,
       webhookType,
+      ...(authHeader ? { authHeader } : {}),
     }), options, spinner) as any;
     spinner?.stop();
 
@@ -109,7 +124,7 @@ export async function webhookCreateCommand(options: WebhookOptions & {
 }
 
 export async function webhookUpdateCommand(webhookId: string, options: WebhookOptions & {
-  url?: string; accounts?: string; types?: string; authHeader?: string;
+  url?: string; accounts?: string; types?: string; authHeaderEnv?: string;
 }): Promise<void> {
   const spinner = createSpinner(options);
   try {
@@ -122,11 +137,12 @@ export async function webhookUpdateCommand(webhookId: string, options: WebhookOp
     if (options.url) params.webhookURL = options.url;
     if (options.accounts) params.accountAddresses = options.accounts.split(",").map((s: string) => s.trim()).filter(Boolean);
     if (options.types) params.transactionTypes = options.types.split(",").map((s: string) => s.trim()).filter(Boolean);
-    if (options.authHeader) params.authHeader = options.authHeader;
+    const authHeader = readAuthHeader(options);
+    if (authHeader) params.authHeader = authHeader;
 
     if (Object.keys(params).length === 0) {
       spinner?.stop();
-      exitWithError("INVALID_INPUT", "Nothing to update. Pass --url, --accounts, --types, or --auth-header.", undefined, !!options.json);
+      exitWithError("INVALID_INPUT", "Nothing to update. Pass --url, --accounts, --types, or --auth-header-env.", undefined, !!options.json);
     }
 
     if (options.dryRun) {

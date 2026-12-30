@@ -1,0 +1,91 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SECRET = "Bearer fixture-secret";
+const ADDRESS = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+const saved = {
+  webhookURL: "https://example.com/hook",
+  webhookType: "raw",
+  accountAddresses: [ADDRESS],
+  transactionTypes: ["ANY"],
+};
+
+function webhook(...args: string[]) {
+  const home = mkdtempSync(join(tmpdir(), "helius-webhook-"));
+  try {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "--import", "./tests/fixtures/webhook.mjs", "bin/helius.ts", "webhook", ...args],
+      {
+        cwd: join(__dirname, ".."),
+        encoding: "utf8",
+        timeout: 10_000,
+        env: { HOME: home, USERPROFILE: home, HELIUS_API_TOKEN: "hts_offline_fixture", HOOK_AUTH: SECRET, EMPTY_AUTH: " " },
+      },
+    );
+    const requests = [...stderr.matchAll(/^fixture: (.*)$/gm)].map((match) => JSON.parse(match[1]));
+    const printed = stdout + stderr.replace(/^fixture: .*$/gm, "");
+    return { status, stdout, stderr, requests, printed };
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+describe("webhook update", () => {
+  it("sends the whole webhook when one field changes", () => {
+    const { status, stdout, stderr, requests } = webhook("update", "wh-1", "--url", "https://example.com/new", "--json");
+    expect(status, stderr).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ ok: true, data: { webhookURL: "https://example.com/new" } });
+    expect(requests).toEqual([
+      { method: "GET" },
+      { method: "PUT", body: { ...saved, webhookURL: "https://example.com/new" } },
+    ]);
+  });
+
+  it("exits before any request when there is nothing to update", () => {
+    const { status, stdout, requests } = webhook("update", "wh-1", "--json");
+    expect(status).toBe(53);
+    expect(JSON.parse(stdout)).toMatchObject({ ok: false, error_code: "INVALID_INPUT" });
+    expect(requests).toEqual([]);
+  });
+});
+
+describe("--auth-header-env", () => {
+  const create = ["create", "--url", saved.webhookURL, "--accounts", ADDRESS, "--types", "ANY", "--webhook-type", "raw"];
+  const commands: [string, string[]][] = [["create", create], ["update", ["update", "wh-1"]]];
+
+  it.each(commands)("%s sends the variable's value without printing it", (_name, args) => {
+    const { status, stderr, requests, printed } = webhook(...args, "--auth-header-env", "HOOK_AUTH");
+    expect(status, stderr).toBe(0);
+    expect(requests.at(-1).body).toEqual({ ...saved, authHeader: SECRET });
+    expect(printed).not.toContain(SECRET);
+  });
+
+  it.each(commands.flatMap(([name, args]) => [[name, "text", args], [name, "--json", [...args, "--json"]]] as const))(
+    "%s redacts it in a %s dry run",
+    (_name, _mode, args) => {
+      const { status, stderr, requests, printed } = webhook(...args, "--auth-header-env", "HOOK_AUTH", "--dry-run");
+      expect(status, stderr).toBe(0);
+      expect(requests).toEqual([]);
+      expect(printed).toContain("[redacted]");
+      expect(printed).not.toContain(SECRET);
+    },
+  );
+
+  it.each(["MISSING_AUTH", "EMPTY_AUTH"])("exits before any request when %s has no value", (name) => {
+    const { status, stdout, requests } = webhook("update", "wh-1", "--auth-header-env", name, "--json");
+    expect(status).toBe(53);
+    expect(JSON.parse(stdout).error).toContain(name);
+    expect(requests).toEqual([]);
+  });
+});
+
+it("webhook list does not show an address count", () => {
+  const { status, stdout, stderr } = webhook("list");
+  expect(status, stderr).toBe(0);
+  expect(stdout).toContain(saved.webhookURL);
+  expect(stdout).not.toContain("address(es)");
+});
