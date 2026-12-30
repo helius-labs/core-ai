@@ -69,32 +69,38 @@ export function registerBalanceTools(registry: ActionRegistry) {
       const MAX_ASSETS = 100;
       const MAX_PAGES = 10;
 
-      // Retry the same ten positions even when the DAS page size changes.
       async function fetchPage(page: number) {
-        const start = (page - 1) * PAGE_SIZE;
-        for (const limit of [PAGE_SIZE, 5, 2, 1]) {
-          const items: Asset[] = [];
-          let skipped = 0;
-          for (let offset = start; offset < start + PAGE_SIZE; offset += limit) {
-            try {
-              const response: PageResponse = await helius.searchAssets({
-                ownerAddress: address,
-                tokenType: 'fungible',
-                page: offset / limit + 1,
-                limit,
-              });
-              const batch = response.items ?? [];
-              items.push(...batch);
-              if (batch.length < limit) return { items, skipped, hasMore: false };
-            } catch (err) {
-              if (!getErrorMessage(err).includes('too big')) throw err;
-              if (limit > 1) break;
-              skipped++;
+        const items: Asset[] = [];
+        let skipped = 0;
+        let offset = (page - 1) * PAGE_SIZE;
+        const end = offset + PAGE_SIZE;
+        let maxLimit = PAGE_SIZE;
+
+        while (offset < end) {
+          // DAS pages start at multiples of limit. After a 5 → 2 retry at an
+          // odd offset, read one token to align without repeating earlier tokens.
+          const limit = offset % maxLimit === 0 ? maxLimit : 1;
+          try {
+            const response: PageResponse = await helius.searchAssets({
+              ownerAddress: address,
+              tokenType: 'fungible',
+              page: offset / limit + 1,
+              limit,
+            });
+            const batch = response.items ?? [];
+            items.push(...batch);
+            if (batch.length < limit) return { items, skipped, hasMore: false };
+          } catch (err) {
+            if (!getErrorMessage(err).includes('too big')) throw err;
+            if (limit > 1) {
+              maxLimit = Math.floor(limit / 2);
+              continue;
             }
+            skipped++;
           }
-          if (items.length + skipped === PAGE_SIZE) return { items, skipped, hasMore: true };
+          offset += limit;
         }
-        throw new Error('Unable to fetch token balances');
+        return { items, skipped, hasMore: true };
       }
 
       // Step 1: Fetch first page to probe

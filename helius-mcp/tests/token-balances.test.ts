@@ -51,6 +51,28 @@ describe('getTokenBalances', () => {
     expect(text).toContain('**Total Value:** $28.00');
   });
 
+  it('resumes at the first unread token when a later batch is too big', async () => {
+    client.searchAssets.mockClear();
+    const text = await balances(symbols(9), { oversized: 'T9', maxLimit: 1 });
+    expect(listed(text)).toEqual(symbols(9));
+    expect(text).toContain('**Total Value:** $9.00');
+
+    // After tokens 1–5 succeed, read 6 alone to align the next two-token page.
+    const ranges = client.searchAssets.mock.calls.map(([{ page, limit }]) => [
+      (page - 1) * limit + 1, page * limit,
+    ]);
+    expect(ranges).toEqual([
+      [1, 10], [1, 5], [6, 10], [6, 6], [7, 8], [9, 10], [9, 9], [10, 10],
+    ]);
+  });
+
+  it('continues on the next aligned page after skipping an oversized singleton', async () => {
+    const text = await balances(symbols(31), { oversized: 'T26' });
+    expect(listed(text)).toEqual(symbols(31).filter(name => name !== 'T26'));
+    expect(text).toContain('1 oversized tokens skipped');
+    expect(text).toContain('**Total Value:** $30.00');
+  });
+
   it('skips only a token that cannot fit alone', async () => {
     const text = await balances(symbols(28), { oversized: 'T24' });
     expect(listed(text)).toEqual(symbols(28).filter(name => name !== 'T24'));
