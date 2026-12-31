@@ -21,10 +21,27 @@ function webhookStatus(active: boolean | undefined): string {
   return `**disabled**, no deliveries (${fix})`;
 }
 
+/** Blank is an error rather than "omitted", which would create or keep a webhook without the secret the caller meant to set. */
+const authHeaderField = () => z.string().trim().min(1, 'must not be blank').optional();
+
+/**
+ * Redact the submitted auth header from an API error, which may echo it, and
+ * also its credential alone, without the scheme ("Bearer"). The error body is
+ * usually JSON, so the JSON-escaped form of each goes too.
+ */
+function withoutAuthHeader(err: unknown, authHeader: string | undefined): unknown {
+  if (!authHeader || !(err instanceof Error)) return err;
+  const credential = authHeader.replace(/^\S+\s+/, '');
+  err.message = [authHeader, credential]
+    .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])
+    .reduce((out, secret) => out.replaceAll(secret, '[redacted]'), err.message);
+  return err;
+}
+
 export function registerWebhookTools(registry: ActionRegistry) {
   registry.registerAction(
     'getAllWebhooks',
-    'List all webhooks for your Helius account, enabled or disabled. Shows webhook IDs, URLs, monitored addresses, and whether each is receiving deliveries. Credit cost: 100 credits/call (management operation).',
+    'List all webhooks for your Helius account, enabled or disabled. Shows webhook IDs, URLs, and whether each is receiving deliveries. Use getWebhookByID for the monitored addresses. Credit cost: 100 credits/call (management operation).',
     {},
     async (_args, extra) => {
       const ctx = contextFromExtra(extra);
@@ -105,9 +122,10 @@ export function registerWebhookTools(registry: ActionRegistry) {
       webhookURL: z.string().describe('Your webhook URL endpoint'),
       webhookType: z.string().describe('Webhook type - use "enhanced" for parsed transaction data with descriptions'),
       accountAddresses: z.array(z.string()).describe('Array of Solana addresses to monitor (base58 encoded, up to 100,000 per webhook)'),
-      transactionTypes: z.array(z.string()).optional().describe('Transaction types to monitor - e.g. ["SWAP", "NFT_SALE"]. Use ["ANY"] to receive all types. Common types: NFT_SALE, NFT_MINT, SWAP, TRANSFER, STAKE_TOKEN, UNSTAKE_TOKEN, BUY, SELL, TOKEN_MINT')
+      transactionTypes: z.array(z.string()).optional().describe('Transaction types to monitor - e.g. ["SWAP", "NFT_SALE"]. Use ["ANY"] to receive all types. Common types: NFT_SALE, NFT_MINT, SWAP, TRANSFER, STAKE_TOKEN, UNSTAKE_TOKEN, BUY, SELL, TOKEN_MINT'),
+      authHeader: authHeaderField().describe('Secret sent as the Authorization header of each delivery, so the endpoint can verify the sender')
     },
-    async ({ webhookURL, webhookType, accountAddresses, transactionTypes }, extra) => {
+    async ({ webhookURL, webhookType, accountAddresses, transactionTypes, authHeader }, extra) => {
       const ctx = contextFromExtra(extra);
       if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       const err = validateEnum(webhookType, ['enhanced', 'raw', 'discord'], 'Create Webhook Error', 'webhook type');
@@ -129,11 +147,12 @@ export function registerWebhookTools(registry: ActionRegistry) {
           accountAddresses,
           // The SDK requires transactionTypes; omitting it means all types.
           transactionTypes: transactionTypes ?? ['ANY'],
+          ...(authHeader ? { authHeader } : {}),
         });
 
         return mcpText(`✅ **Webhook Created**\n\n**ID:** ${webhook.webhookID}\n**URL:** ${webhook.webhookURL}\n**Monitoring:** ${accountAddresses.length} address(es)`);
       } catch (err) {
-        return handleToolError(err, 'Error creating webhook', [
+        return handleToolError(withoutAuthHeader(err, authHeader), 'Error creating webhook', [
           http400Error('Create Webhook Error'),
         ]);
       }
@@ -148,9 +167,10 @@ export function registerWebhookTools(registry: ActionRegistry) {
       webhookURL: z.string().optional().describe('New webhook URL'),
       webhookType: z.string().optional().describe('Webhook type (required by the Helius API for updates)'),
       accountAddresses: z.array(z.string()).optional().describe('New list of addresses to monitor (base58 encoded, replaces existing list, up to 100,000 per webhook)'),
-      transactionTypes: z.array(z.string()).optional().describe('New transaction type filters - e.g. ["SWAP", "NFT_SALE"]. Replaces existing filters.')
+      transactionTypes: z.array(z.string()).optional().describe('New transaction type filters - e.g. ["SWAP", "NFT_SALE"]. Replaces existing filters.'),
+      authHeader: authHeaderField().describe('New secret sent as the Authorization header of each delivery. Omit to keep the saved one')
     },
-    async ({ webhookID, webhookURL, webhookType, accountAddresses, transactionTypes }, extra) => {
+    async ({ webhookID, webhookURL, webhookType, accountAddresses, transactionTypes, authHeader }, extra) => {
       const ctx = contextFromExtra(extra);
       if (!hasApiKey(ctx)) return noApiKeyResponse(ctx);
       if (webhookType) {
@@ -181,12 +201,14 @@ export function registerWebhookTools(registry: ActionRegistry) {
         } else if (existing.transactionTypes) {
           mergedParams.transactionTypes = existing.transactionTypes;
         }
+        // Leaving it out keeps the saved header.
+        if (authHeader) mergedParams.authHeader = authHeader;
 
         const webhook = await helius.webhooks.update(webhookID, mergedParams);
 
         return mcpText(`✅ **Webhook Updated**\n\n**ID:** ${webhook.webhookID}\n**URL:** ${webhook.webhookURL}`);
       } catch (err) {
-        return handleToolError(err, 'Error updating webhook', [
+        return handleToolError(withoutAuthHeader(err, authHeader), 'Error updating webhook', [
           http404Error('Webhook Update', `Webhook not found. The ID "${webhookID}" does not exist. Use getAllWebhooks to list your webhooks.`),
           http400Error('Update Webhook Error'),
         ]);

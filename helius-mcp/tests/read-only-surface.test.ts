@@ -75,7 +75,7 @@ describe('read-only surface: tools/list', () => {
     for (const field of ['apiKey', 'email', 'firstName', 'lastName', 'paymentIntentId', 'discoveryPath', 'frictionPoints']) {
       expect(fields('heliusAccount'), field).not.toContain(field);
     }
-    for (const field of ['webhookURL', 'transactionTypes', 'accountAddresses', 'webhookType']) {
+    for (const field of ['webhookURL', 'authHeader', 'transactionTypes', 'accountAddresses', 'webhookType']) {
       expect(fields('heliusStreaming'), field).not.toContain(field);
     }
     // Still used by previewUpgrade and the webhook lookups.

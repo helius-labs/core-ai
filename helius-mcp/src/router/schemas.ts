@@ -163,6 +163,7 @@ export const HELIUS_STREAMING_SCHEMA = withTelemetry({
   webhookID: optionalString(),
   active: optionalBoolean(),
   webhookURL: optionalString(),
+  authHeader: optionalString(),
   transactionTypes: stringArray(),
   signature: optionalString(),
   encoding: optionalString(),

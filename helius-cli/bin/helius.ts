@@ -939,6 +939,7 @@ webhookCmd
   .requiredOption("--accounts <addrs>", "Comma-separated addresses to monitor")
   .requiredOption("--types <types>", "Comma-separated transaction types (or ANY)")
   .option("--webhook-type <type>", "Webhook type: enhanced, raw, or discord", "enhanced")
+  .option("--auth-header-env <name>", "Environment variable holding the Authorization header to send with each delivery")
   .option("--dry-run", "Preview webhook config without creating")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
@@ -953,12 +954,14 @@ webhookCmd
   .option("--url <url>", "New webhook URL")
   .option("--accounts <addrs>", "New comma-separated addresses")
   .option("--types <types>", "New comma-separated transaction types")
+  .option("--auth-header-env <name>", "Environment variable holding a new Authorization header for deliveries (omit to keep the saved one)")
   .option("--dry-run", "Preview changes without updating")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:
   $ helius webhook update wh_abc123 --url https://example.com/new-hook
-  $ helius webhook update wh_abc123 --accounts addr1,addr2 --json`)
+  $ helius webhook update wh_abc123 --accounts addr1,addr2 --json
+  $ helius webhook update wh_abc123 --url https://example.com/new-hook --auth-header-env WEBHOOK_AUTH_HEADER`)
   .action(function(this: any, id: string) { webhookUpdateCommand(id, opts(this)); });
 
 webhookCmd

@@ -68,9 +68,9 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
 
   // heliusStreaming
   createWebhook: 'Create a webhook that POSTs parsed transactions for the given addresses to your URL. 100 credits, plus 1 per delivered event.',
-  getAllWebhooks: 'List your webhooks with IDs, URLs, addresses, and whether each is enabled. 100 credits.',
+  getAllWebhooks: 'List your webhooks with IDs, URLs, and whether each is enabled. Use getWebhookByID for addresses. 100 credits.',
   getWebhookByID: 'One webhook\'s configuration. 100 credits.',
-  updateWebhook: 'Change a webhook\'s URL, addresses, or transaction types; a list you pass replaces the old one. 100 credits.',
+  updateWebhook: 'Change a webhook\'s URL, addresses, transaction types, or auth header; a list you pass replaces the old one. 100 credits.',
   deleteWebhook: 'Permanently delete a webhook and stop its deliveries. 100 credits.',
   toggleWebhook: 'Pause or re-enable a webhook without deleting it, including one Helius disabled for endpoint failures. 100 credits.',
   transactionSubscribe: 'Enhanced WebSocket config and code for streaming transactions that match account, vote, failed, or signature filters. Developer plan or higher.',
@@ -189,6 +189,7 @@ export const FIELD_DESCRIPTIONS: Partial<Record<RoutedPublicToolName, Record<str
   },
   heliusStreaming: {
     webhookURL: 'URL that receives the webhook POSTs.',
+    authHeader: 'Secret sent as the Authorization header of each webhook delivery. On update, omit to keep the saved one.',
     webhookType: 'Webhook type, such as "enhanced" for parsed transactions with descriptions. updateWebhook needs it too.',
     accountAddresses: 'Addresses to monitor (base58), up to 100,000. On update, replaces the existing list.',
     transactionTypes: 'Transaction types that trigger the webhook, such as ["SWAP", "NFT_SALE"], or ["ANY"] for all. On update, replaces the existing filters.',
