@@ -15,11 +15,25 @@ For standard mainnet RPC and WSS, replace the entire old URL with `https://mainn
 | Provider | Find | Map to Helius |
 |---|---|---|
 | QuickNode | `*.quiknode.pro`, Marketplace, Webhooks and Streams | DAS `getAsset`, `getAssetsByOwner`, `searchAssets`. Replace `qn_estimatePriorityFees` with `getPriorityFeeEstimate`. Rebuild HTTP filters in Webhooks or stream via LaserStream and port transforms. |
-| Alchemy | `solana-mainnet.g.alchemy.com/v2/`, Notify, Account Archive | Inspect Notify addresses and filters with local `ALCHEMY_AUTH_TOKEN` if available. For [Account Archive](https://www.helius.dev/docs/rpc/historical-accounts#coming-from-getaccountinfo-historical-parameters), map `getAccountInfo` with `slot` to `getHistoricalAccountInfo(address, { slot }, config)`. For `lastUpdateBeforeSlot: S`, query `{ slot: S - 1 }` and read `value.lastUpdatedAt`. For `firstUpdateAfterSlot: S`, call `getTransactionsForAddress` with `sortOrder: "asc"`, `filters.slot.gt` set to `S`, and `limit: 1`. Read at each candidate's `slot` and `transactionIndex`. Verify the write with `lastUpdatedAt` and paginate past read-only references. This skips non-transaction writes. For `getBalance` with `slot`, read `value.lamports` (0 for a null account). Flag slots before 444,959,999 as unsupported. Add `transactionIndex` for intra-slot state. Use Wallet API for a balance at a timestamp and DAS `getAssetsByOwner` with `showFungible: true` for tokens and NFTs. |
+| Alchemy | `solana-mainnet.g.alchemy.com/v2/`, Notify, Account Archive | Inspect Notify addresses and filters with local `ALCHEMY_AUTH_TOKEN` if available. For historical `getAccountInfo` and `getBalance`, follow the Alchemy Account Archive steps below. Use Wallet API for a balance at a timestamp and DAS `getAssetsByOwner` with `showFungible: true` for tokens and NFTs. |
 | Triton | `*.rpcpool.com`, Yellowstone, archive reads | Keep Yellowstone filters on LaserStream. Use `getTransactionsForAddress` for paginated history and Historical Accounts for account state. Check coverage before backfilling. |
 | FluxRPC | `cdn.fluxrpc.com?key=`, `ws.eu.fluxrpc.com`, Yellowstone | Switch gRPC to LaserStream. Route asset queries, callbacks, fees and transaction submission to DAS, Webhooks, Priority Fee API and Sender. Keep secret keys out of browsers. |
 
-For Yellowstone, use a regional TLS endpoint such as `https://laserstream-mainnet-fra.helius-rpc.com` with the Helius key as `x-token`. Test replay from a saved slot. LaserStream mainnet and Historical Accounts require Business or higher. Historical Accounts is in beta on mainnet from slot 444,959,999.
+For Yellowstone, use a regional TLS endpoint such as `https://laserstream-mainnet-fra.helius-rpc.com` with the Helius key as `x-token`. Test replay from a saved slot. LaserStream mainnet requires Business or higher.
+
+### Alchemy Account Archive
+
+Use [Historical Accounts](https://www.helius.dev/docs/rpc/historical-accounts#coming-from-getaccountinfo-historical-parameters) for mainnet reads on Business plans and above (beta). Flag reads before slot 444,959,999 as unsupported.
+
+- **State and balance.** In `helius-sdk`, pass one array to `helius.getHistoricalAccountInfo([address, { slot }, config])`. Use `{ slot }` for end-of-slot state or `{ slot, transactionIndex }` for state immediately after a transaction. Set `config.encoding` to `base64`, `base64+zstd`, or `jsonParsed`. Helius rejects `base58`. For historical `getBalance`, read `value.lamports` or return 0 if `value` is `null`.
+- **Backward cursor.** For `lastUpdateBeforeSlot: S`, query `{ slot: S - 1 }`. Alchemy's cursor returns the update slot in `context.slot`. On Helius, `context.slot` is the latest indexed slot. Read `value.lastUpdatedAt` for the write position. A position of `{ slot: 444959999, transactionIndex: null }` means the account is unchanged since coverage began.
+- **Closed or reopened accounts.** A `null` value has no `lastUpdatedAt`. The account may have closed or may not have been created yet. Use `getTransactionsForAddress` to find the latest closure at or before the queried position. If you find one, resume immediately before it.
+
+For `firstUpdateAfterSlot: S`, search for the next transaction that wrote the account. This misses changes outside transactions, such as epoch rewards.
+
+1. Call `helius.getTransactionsForAddress([address, { transactionDetails: "signatures", sortOrder: "asc", filters: { slot: { gt: S } }, limit: 1000 }])`. Each signatures-only page costs 10 credits. Scan `data` in order. If no write matches, pass `paginationToken` to the next call unless it is `null`.
+2. Read at each candidate's `{ slot, transactionIndex }`. For a non-null account, verify that both fields of `value.lastUpdatedAt` match the candidate. If `value` is `null`, check the preceding state at `transactionIndex - 1` or, for index 0, at `{ slot: slot - 1 }`. An account present before and absent after confirms a closure. Skip read-only references.
+3. For end-of-slot state, read the matched `{ slot }` again without `transactionIndex` to include later writes. If the slot contains multiple writes, compare the transaction and end-of-slot reads with Alchemy's cursor response before choosing which to return.
 
 ## Apply approved changes and verify
 
