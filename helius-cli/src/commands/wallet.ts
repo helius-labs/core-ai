@@ -95,14 +95,18 @@ export async function walletBalancesCommand(address: string, options: WalletOpti
     if (options.json) { outputJson(result); return; }
     console.log(chalk.bold(`\nBalances for ${chalk.cyan(address)}:\n`));
     const balances = result?.balances || [];
-    const solEntry = balances.find((b: any) => b.mint === "So11111111111111111111111111111111111111111");
+    const solEntry = balances.find(
+      (b: any) =>
+        b.mint === "So11111111111111111111111111111111111111111" ||
+        (b.mint === "So11111111111111111111111111111111111111112" && b.symbol === "SOL"),
+    );
     if (solEntry) {
       console.log(`  ${chalk.gray("SOL:")} ${chalk.green(solEntry.balance + " SOL")}`);
       if (solEntry.usdValue != null) {
         console.log(`       ${chalk.gray("$" + solEntry.usdValue.toFixed(2) + " USD")}`);
       }
     }
-    const tokens = balances.filter((b: any) => b.mint !== "So11111111111111111111111111111111111111111");
+    const tokens = balances.filter((b: any) => b !== solEntry);
     if (tokens.length > 0) {
       console.log(chalk.bold("\n  Tokens:"));
       const columns: TableColumn[] = [
@@ -118,6 +122,18 @@ export async function walletBalancesCommand(address: string, options: WalletOpti
         mint: t.mint || "",
       }));
       console.log(formatTable(rows, columns));
+    }
+    const nfts = Array.isArray(result?.nfts) ? result.nfts : [];
+    if (nfts.length > 0) {
+      console.log(chalk.bold(`\n  NFTs (${nfts.length}):`));
+      for (const nft of nfts) {
+        const name = nft.name || (nft.mint ? formatAddress(nft.mint) : "Unknown");
+        const details: string[] = [];
+        if (nft.collectionName) details.push(nft.collectionName);
+        if (nft.name && nft.mint) details.push(formatAddress(nft.mint));
+        const suffix = details.length > 0 ? chalk.gray(` (${details.join(", ")})`) : "";
+        console.log(`    ${name}${suffix}`);
+      }
     }
   } catch (error) {
     handleCommandError(error, options, spinner);
@@ -200,7 +216,25 @@ export async function walletHistoryCommand(address: string, options: WalletOptio
     for (const tx of items) {
       const sig = tx.signature || "N/A";
       const shortSig = formatAddress(sig);
-      console.log(`  ${chalk.cyan(shortSig)}  ${chalk.yellow((tx.type ? formatEnumLabel(tx.type) : "Unknown").padEnd(16))}  ${tx.description || ""}`);
+      const time = tx.timestamp ? formatTimestamp(tx.timestamp) : "N/A";
+      const status = tx.error ? chalk.red("Failed") : chalk.green("Success");
+      const fee = tx.fee != null ? chalk.gray(`Fee: ${tx.fee} SOL`) : "";
+      console.log(`  ${chalk.cyan(shortSig)}  ${chalk.gray(time)}  ${status}${fee ? `  ${fee}` : ""}`);
+      if (Array.isArray(tx.balanceChanges) && tx.balanceChanges.length > 0) {
+        const changes = tx.balanceChanges.map((bc: any) => {
+          const amount = Number(bc.amount);
+          const sign = amount >= 0 ? "+" : "";
+          const formatted = Number.isFinite(amount)
+            ? amount.toLocaleString(undefined, { maximumFractionDigits: 9 })
+            : String(bc.amount ?? "?");
+          const symbol = bc.mint === "SOL" ? "SOL" : formatAddress(bc.mint || "");
+          return `${sign}${formatted} ${symbol}`;
+        });
+        console.log(`    ${changes.join(", ")}`);
+      }
+      if (tx.error) {
+        console.log(`    ${chalk.red(`Error: ${tx.error}`)}`);
+      }
     }
     console.log(chalk.gray(`\n  ${items.length} transaction(s) shown`));
     if (result?.pagination?.nextCursor) {
@@ -235,7 +269,8 @@ export async function walletTransfersCommand(address: string, options: WalletOpt
     }
     for (const t of items) {
       const dir = t.direction === "in" ? chalk.green("IN ") : chalk.red("OUT");
-      console.log(`  ${dir}  ${t.counterparty || "?"} - ${t.amount || "?"} ${t.symbol || ""}`);
+      const symbol = t.symbol || (t.mint ? formatAddress(t.mint) : "");
+      console.log(`  ${dir}  ${t.counterparty || "?"} - ${t.amount ?? "?"} ${symbol}`);
     }
     console.log(chalk.gray(`\n  ${items.length} transfer(s) shown`));
     if (result?.pagination?.nextCursor) {

@@ -24,7 +24,12 @@ vi.mock("ora", () => {
   return { default: make };
 });
 
-import { walletBalanceAtCommand } from "./wallet.js";
+import {
+  walletBalanceAtCommand,
+  walletBalancesCommand,
+  walletHistoryCommand,
+  walletTransfersCommand,
+} from "./wallet.js";
 
 interface CapturedJson {
   ok: boolean;
@@ -145,5 +150,192 @@ describe("wallet balance-at command", () => {
     expect(exitCode).toBe(53);
     expect(json?.error_code).toBe("INVALID_INPUT");
     expect(h.mockRestRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("wallet history command", () => {
+  it("renders timestamp, status, fee, and balanceChanges from HistoryTransaction", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      data: [
+        {
+          signature: "5UfDuX7hXbDjdMRbQMCbNvPZQEr4mEAMq3fNM7oKnUFqpEygPoAEsm2MFVwfCaG1CjprB2og8LmNVBLMrACG7L4",
+          timestamp: 1736536794,
+          slot: 313000000,
+          fee: 0.000005,
+          feePayer: WALLET,
+          error: null,
+          balanceChanges: [
+            { mint: "SOL", amount: -0.5, decimals: 9 },
+            { mint: USDC, amount: 100.25, decimals: 6 },
+          ],
+        },
+      ],
+      pagination: { hasMore: true, nextCursor: "cursor-1" },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletHistoryCommand(WALLET, { limit: "10" }));
+
+    expect(exitCode).toBeNull();
+    expect(raw).not.toContain("Unknown");
+    expect(raw).toContain("5UfD...G7L4");
+    expect(raw).toContain("2025-01-10 19:19:54 UTC");
+    expect(raw).toContain("Success");
+    expect(raw).toContain("Fee: 0.000005 SOL");
+    expect(raw).toContain("-0.5 SOL");
+    expect(raw).toContain("+100.25 EPjF...Dt1v");
+    expect(raw).toContain("Next cursor: cursor-1");
+  });
+
+  it("renders failed transactions and missing timestamps without crashing", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      data: [
+        {
+          signature: "4xAbCdEfGhIjKlMnOpQrStUvWxYz1234567890abcdefghij",
+          timestamp: null,
+          slot: 313000001,
+          fee: 0.00001,
+          feePayer: WALLET,
+          error: "InstructionError",
+          balanceChanges: [],
+        },
+      ],
+      pagination: { hasMore: false, nextCursor: null },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletHistoryCommand(WALLET, {}));
+
+    expect(exitCode).toBeNull();
+    expect(raw).toContain("N/A");
+    expect(raw).toContain("Failed");
+    expect(raw).toContain("Error: InstructionError");
+  });
+
+  it("handles empty history responses", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      data: [],
+      pagination: { hasMore: false, nextCursor: null },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletHistoryCommand(WALLET, {}));
+
+    expect(exitCode).toBeNull();
+    expect(raw).toContain("No transactions found.");
+  });
+});
+
+describe("wallet balances command", () => {
+  const WSOL = "So11111111111111111111111111111111111111112";
+
+  it("displays native SOL (So111...1112, symbol SOL) in the SOL header without hiding WSOL", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      balances: [
+        { mint: WSOL, symbol: "SOL", name: "Solana", balance: 12.5, decimals: 9, usdValue: 2250 },
+        { mint: WSOL, symbol: "WSOL", name: "Wrapped SOL", balance: 1.25, decimals: 9, usdValue: 225 },
+        { mint: USDC, symbol: "USDC", name: "USD Coin", balance: 500, decimals: 6, usdValue: 500 },
+      ],
+      totalUsdValue: 2975,
+      pagination: { page: 1, limit: 100, hasMore: false },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletBalancesCommand(WALLET, {}));
+
+    expect(exitCode).toBeNull();
+    expect(raw).toContain("SOL:");
+    expect(raw).toContain("12.5 SOL");
+    expect(raw).toContain("$2250.00 USD");
+    expect(raw).toContain("WSOL");
+    expect(raw).toContain("1.25");
+    expect(raw).toContain("USDC");
+    // Native SOL should not appear again in the Tokens table
+    const tokensSection = raw.split("Tokens:")[1] ?? "";
+    expect(tokensSection).not.toMatch(/\bSOL\b/);
+    expect(tokensSection).toContain("WSOL");
+  });
+
+  it("displays NFTs when --show-nfts is set and result.nfts is returned", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      balances: [],
+      nfts: [
+        {
+          mint: "NFTMint111111111111111111111111111111111111",
+          name: "Mad Lads #1234",
+          imageUri: null,
+          collectionName: "Mad Lads",
+          collectionAddress: "J1S9H3QjnRtBbbuD4HjPV6RpRhwuk4zKbxsnCHuTgh9w",
+          compressed: false,
+        },
+        {
+          mint: "NFTMint222222222222222222222222222222222222",
+          name: null,
+          imageUri: null,
+          collectionName: null,
+          collectionAddress: null,
+          compressed: true,
+        },
+      ],
+      totalUsdValue: 0,
+      pagination: { page: 1, limit: 100, hasMore: false },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletBalancesCommand(WALLET, { showNfts: true }));
+
+    expect(exitCode).toBeNull();
+    expect(h.mockRestRequest).toHaveBeenCalledWith(
+      `/v1/wallet/${WALLET}/balances?showNfts=true`,
+      "test-key",
+    );
+    expect(raw).toContain("NFTs (2):");
+    expect(raw).toContain("Mad Lads #1234");
+    expect(raw).toContain("Mad Lads");
+    expect(raw).toContain("NFTM...2222");
+  });
+
+  it("keeps working with the native pseudo-mint and empty balances", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      balances: [
+        { mint: SOL, symbol: "SOL", balance: 2, decimals: 9, usdValue: null },
+      ],
+      totalUsdValue: 0,
+      pagination: { page: 1, limit: 100, hasMore: false },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletBalancesCommand(WALLET, {}));
+
+    expect(exitCode).toBeNull();
+    expect(raw).toContain("2 SOL");
+    expect(raw).not.toContain("Tokens:");
+  });
+});
+
+describe("wallet transfers command", () => {
+  it("falls back to truncated mint when symbol is null and preserves zero amount", async () => {
+    h.mockRestRequest.mockReset().mockResolvedValue({
+      data: [
+        {
+          signature: "5UfDuX7hXbDjdMRbQMCbNvPZQEr4mEAMq3fNM7oKnUFqpEygPoAEsm2MFVwfCaG1CjprB2og8LmNVBLMrACG7L4",
+          timestamp: 1736536794,
+          direction: "in",
+          counterparty: "3zNWpeRBZY7c5eS5fYboheQP5juPqD525qixxbjiVhEQ",
+          mint: USDC,
+          symbol: null,
+          amount: 0,
+          amountRaw: "0",
+          decimals: 6,
+        },
+      ],
+      pagination: { hasMore: false, nextCursor: null },
+    });
+
+    const { raw, exitCode } = await captureStdout(() =>
+      walletTransfersCommand(WALLET, {}));
+
+    expect(exitCode).toBeNull();
+    expect(raw).toContain("0 EPjF...Dt1v");
   });
 });
