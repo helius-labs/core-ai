@@ -798,6 +798,7 @@ export function registerTransactionTools(registry: ActionRegistry) {
         tokenAccounts?: string;
         blockTime?: { gte?: number; lte?: number };
         slot?: { gte?: number; lte?: number };
+        signature?: { lt?: string; gt?: string };
       };
 
       const filters: Filters = {};
@@ -812,6 +813,11 @@ export function registerTransactionTools(registry: ActionRegistry) {
         filters.slot = {};
         if (slotGte !== undefined) filters.slot.gte = slotGte;
         if (slotLte !== undefined) filters.slot.lte = slotLte;
+      }
+      if (before || until) {
+        filters.signature = {};
+        if (before) filters.signature.lt = before;
+        if (until) filters.signature.gt = until;
       }
 
       const statusNote = status === 'any' ? '' : status === 'failed' ? ', failed only' : ', succeeded only — use status="any" or "failed" to include failed txs';
