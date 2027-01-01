@@ -1,4 +1,4 @@
-import { extractSections } from '../utils/docs.js';
+import { extractSections, maskFencedCode } from '../utils/docs.js';
 import { redactSecrets } from '../utils/redact.js';
 import type { DetailLevel, ResponseFamily } from './types.js';
 
@@ -107,7 +107,7 @@ function stripExampleCode(text: string): string {
 }
 
 function summarizeDocument(text: string, limit: number): string {
-  const headings = Array.from(text.matchAll(/^#{1,3}\s+.+$/gm))
+  const headings = Array.from(maskFencedCode(text).matchAll(/^#{1,3}\s+.+$/gm))
     .map((match) => match[0])
     .slice(0, 5);
   const intro = text
@@ -181,7 +181,7 @@ export function estimateRenderedSize(text: string): number {
 }
 
 export function collectSectionHints(text: string): string[] {
-  return Array.from(text.matchAll(/^#{1,3}\s+(.+)$/gm))
+  return Array.from(maskFencedCode(text).matchAll(/^#{1,3}\s+(.+)$/gm))
     .map((match) => match[1].trim())
     .filter(Boolean)
     .slice(0, 12);

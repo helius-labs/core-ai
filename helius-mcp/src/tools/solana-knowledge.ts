@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ActionRegistry } from '../router/action-registry.js';
 import { MCP_USER_AGENT } from '../http.js';
+import { maskFencedCode } from '../utils/docs.js';
 import { mcpText, mcpError, handleToolError } from '../utils/errors.js';
 
 // ---------------------------------------------------------------------------
@@ -468,8 +469,9 @@ export function registerSolanaKnowledgeTools(registry: ActionRegistry) {
         // Each section spans from its header to the next header of same or
         // lesser depth (i.e. it includes all nested sub-sections).
         const headers: Array<{ depth: number; title: string; lineIdx: number }> = [];
+        const maskedLines = maskFencedCode(content).split('\n');
         for (let i = 0; i < lines.length; i++) {
-          const m = lines[i].match(/^(#{1,4})\s+(.+)/);
+          const m = maskedLines[i].match(/^(#{1,4})\s+(.+)/);
           if (m) headers.push({ depth: m[1].length, title: m[2], lineIdx: i });
         }
 

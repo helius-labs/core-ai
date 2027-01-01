@@ -2,10 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DOCS_INDEX,
   clearDocsCache,
+  extractSections,
   fetchDoc,
   getAvailableDocTopics,
   inferDocTopic,
+  maskFencedCode,
 } from '../src/utils/docs.js';
+import { registerDocsTools } from '../src/tools/docs.js';
+import { registerSolanaKnowledgeTools } from '../src/tools/solana-knowledge.js';
 
 // The docs live on the published Helius docs site. Every DOCS_INDEX path is
 // resolved against this origin, so a wrong origin silently breaks every
@@ -13,7 +17,7 @@ import {
 const DOCS_ORIGIN = 'https://www.helius.dev/docs';
 
 /** Records the URLs fetchDoc requests, without touching the network. */
-function stubFetch(): string[] {
+function stubFetch(body = '# doc'): string[] {
   const requested: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -23,7 +27,7 @@ function stubFetch(): string[] {
         ok: true,
         status: 200,
         statusText: 'OK',
-        text: async () => '# doc',
+        text: async () => body,
       } as unknown as Response;
     })
   );
@@ -145,5 +149,107 @@ describe('inferDocTopic', () => {
     expect(inferDocTopic('grpc subscription')).toBe('laserstream');
     expect(inferDocTopic('raw shreds over udp')).toBe('shred-delivery');
     expect(inferDocTopic('submit a bundle')).toBe('sender');
+  });
+});
+
+// Same shape as the `troubleshoot-network` page: a shell script whose comments
+// look like h1 headings, with more of the section after the code block.
+const DOC_WITH_SCRIPT = [
+  '# Troubleshoot',
+  '',
+  '## Step 3: Compare the Routes',
+  '',
+  'Run this script:',
+  '',
+  '```bash compare-routes.sh theme={"system"}',
+  '#!/usr/bin/env bash',
+  '# Usage: bash compare-routes.sh',
+  'set -euo pipefail',
+  '```',
+  '',
+  'Pick the faster route.',
+  '',
+  '## Step 4: Trace the Path',
+  '',
+  'Run `mtr`.',
+].join('\n');
+
+const STEP_3 = DOC_WITH_SCRIPT.slice(
+  DOC_WITH_SCRIPT.indexOf('## Step 3'),
+  DOC_WITH_SCRIPT.indexOf('## Step 4')
+).trimEnd();
+
+describe('extractSections', () => {
+  it('keeps a section whole when its code block has # comments', () => {
+    expect(extractSections(DOC_WITH_SCRIPT, 'Step 3')?.trimEnd()).toBe(STEP_3);
+    expect(
+      extractSections(DOC_WITH_SCRIPT, ['step 3'], { includeLooseMatches: false })?.trimEnd()
+    ).toBe(STEP_3);
+  });
+
+  it('does not take a code comment for a matching header', () => {
+    expect(extractSections(DOC_WITH_SCRIPT, 'usage', { includeLooseMatches: false })).toBeNull();
+    expect(extractSections(DOC_WITH_SCRIPT, 'usage')).toBe('# Usage: bash compare-routes.sh');
+  });
+
+  it('returns null for empty content or no match', () => {
+    expect(extractSections('', 'step')).toBeNull();
+    expect(extractSections(DOC_WITH_SCRIPT, 'webhooks')).toBeNull();
+  });
+});
+
+describe('maskFencedCode', () => {
+  it('leaves text without a code block unchanged', () => {
+    for (const text of ['', '# Title\n\nBody', '```inline``` code\n\n## Next']) {
+      expect(maskFencedCode(text)).toBe(text);
+    }
+  });
+
+  it('blanks only the fenced lines and keeps line numbers', () => {
+    expect(maskFencedCode('a\n```sh\n# b\n```\n# c')).toBe('a\n\n\n\n# c');
+    expect(maskFencedCode('a\r\n~~~\r\n# b\r\n~~~\r\n# c')).toBe('a\r\n\n\n\n# c');
+    expect(maskFencedCode('1. ```sh\n   # b\n   ```\n# c')).toBe('\n\n\n# c');
+  });
+
+  it('closes a fence only with one of the same kind and at least its length', () => {
+    expect(maskFencedCode('````md\n```sh\n# a\n```\n~~~~\n# b\n````\n# c')).toBe('\n\n\n\n\n\n\n# c');
+  });
+});
+
+describe('doc lookups on pages with # comments in code blocks', () => {
+  type Handler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+  const handlers: Record<string, Handler> = {};
+  const registry = {
+    registerAction: (name: string, _desc: string, _schema: unknown, handler: Handler) => {
+      handlers[name] = handler;
+    },
+  } as never;
+  registerDocsTools(registry);
+  registerSolanaKnowledgeTools(registry);
+
+  beforeEach(() => {
+    clearDocsCache();
+    stubFetch(DOC_WITH_SCRIPT);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lookupHeliusDocs returns the whole section', async () => {
+    const result = await handlers.lookupHeliusDocs({ topic: 'troubleshoot-network', section: 'Step 3' });
+    expect(result.content[0].text).toContain(STEP_3);
+  });
+
+  it('lookupHeliusDocs does not list code comments as available sections', async () => {
+    const result = await handlers.lookupHeliusDocs({ topic: 'troubleshoot-network', section: 'webhooks' });
+    expect(result.content[0].text).toContain(
+      '- Troubleshoot\n- Step 3: Compare the Routes\n- Step 4: Trace the Path\n'
+    );
+  });
+
+  it('searchSolanaDocs returns the whole section', async () => {
+    const result = await handlers.searchSolanaDocs({ query: 'compare the routes' });
+    expect(result.content[0].text).toContain(STEP_3);
   });
 });
