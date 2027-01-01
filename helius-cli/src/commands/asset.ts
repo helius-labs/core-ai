@@ -248,7 +248,7 @@ export async function assetEditionsCommand(mint: string, options: AssetOptions &
       return;
     }
     for (const ed of editions) {
-      console.log(`  ${chalk.gray("Edition:")} ${ed.mint || "N/A"} (${ed.edition_number || "?"})`);
+      console.log(`  ${chalk.gray("Edition:")} ${ed.mint || "N/A"} (${ed.edition ?? "?"})`);
     }
   } catch (error) {
     handleCommandError(error, options, spinner);
