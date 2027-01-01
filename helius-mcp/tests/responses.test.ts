@@ -376,6 +376,12 @@ describe('buildTextVariant', () => {
     expect(result).toContain('Main Title');
   });
 
+  it('leaves code block comments out of a document summary', () => {
+    const doc = '# Guide\n\nIntro.\n\n## Setup\n\n```bash\n# Install the CLI\nnpm i\n```\n\n## Usage\n\nRun it.';
+    const result = buildTextVariant('document', 'summary', doc);
+    expect(result).toBe('# Guide\n## Setup\n## Usage\n\n# Guide\n\nIntro.\n\n## Setup');
+  });
+
   it('uses summarizeListLike for history family', () => {
     const items = Array.from(
       { length: 50 },
@@ -455,6 +461,11 @@ describe('collectSectionHints', () => {
     const hints = collectSectionHints(text);
     expect(hints).toEqual(['Overview']);
   });
+
+  it('ignores # comments inside fenced code blocks', () => {
+    const text = '## Setup\n\n```bash\n# Install the CLI\nnpm i\n```\n\n## Usage';
+    expect(collectSectionHints(text)).toEqual(['Setup', 'Usage']);
+  });
 });
 
 // ─── applySectionSelection ───
@@ -489,6 +500,13 @@ describe('applySectionSelection', () => {
     const text = '## Webhooks\n\nWebhook setup instructions.';
     const result = applySectionSelection(text, 'webhooks');
     expect(result).toContain('Webhook setup instructions.');
+  });
+
+  it('keeps the rest of a section after a # comment in a code block', () => {
+    const text = '## Setup\n\n```bash\n# Install the CLI\nnpm i\n```\n\nThen log in.\n\n## Usage';
+    const result = applySectionSelection(text, 'setup');
+    expect(result).toContain('npm i\n```\n\nThen log in.');
+    expect(result).not.toContain('## Usage');
   });
 });
 

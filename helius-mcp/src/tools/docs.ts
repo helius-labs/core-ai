@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { ActionRegistry } from '../router/action-registry.js';
-import { fetchDoc, fetchDocs, getDocsIndex, extractSections, truncateDoc, inferDocTopic, DOCS_INDEX } from '../utils/docs.js';
+import { fetchDoc, fetchDocs, getDocsIndex, extractSections, maskFencedCode, truncateDoc, inferDocTopic, DOCS_INDEX } from '../utils/docs.js';
 
 const DOC_TOPICS = Object.keys(DOCS_INDEX) as [string, ...string[]];
 
 function getDocHeadings(content: string): string[] {
-  return Array.from(content.matchAll(/^#{1,3}\s+(.+)$/gm))
+  return Array.from(maskFencedCode(content).matchAll(/^#{1,3}\s+(.+)$/gm))
     .map((match) => match[1].trim())
     .filter(Boolean)
     .slice(0, 12);

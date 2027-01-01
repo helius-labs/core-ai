@@ -289,11 +289,40 @@ export function getDocsIndex(): Array<{ key: string; description: string }> {
   }));
 }
 
+// A fence may sit inside a list item or blockquote. A backtick fence cannot have
+// another backtick on its line, which tells it apart from inline code.
+const FENCE_OPEN = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_CLOSE = /^[\s>]*(`{3,}|~{3,})\s*$/;
+
+/**
+ * Blank the lines of fenced code blocks, keeping every line number.
+ *
+ * Run this before looking for headings: a comment in a shell or Python block
+ * (`# Usage: ...`) has the shape of an h1 but does not start a section.
+ */
+export function maskFencedCode(content: string): string {
+  let fence: string | undefined;
+
+  return content
+    .split('\n')
+    .map((line) => {
+      if (fence === undefined) {
+        fence = line.match(FENCE_OPEN)?.[1];
+        return fence === undefined ? line : '';
+      }
+      // The closing fence is at least as long as the opening one.
+      if (line.match(FENCE_CLOSE)?.[1].startsWith(fence)) fence = undefined;
+      return '';
+    })
+    .join('\n');
+}
+
 /**
  * Extract sections from markdown content that match keyword(s).
  *
  * Matches headers whose text contains the keyword (case-insensitive),
  * collecting all content until the next header at same/higher level.
+ * Comments inside fenced code blocks are content, not headers.
  *
  * When `keywords` is an array, tries each keyword in order and returns the
  * first non-null match (handles header drift across doc versions).
@@ -311,16 +340,17 @@ export function extractSections(
 ): string | null {
   const keywordList = Array.isArray(keywords) ? keywords : [keywords];
   const includeLoose = opts?.includeLooseMatches ?? true;
+  const lines = content.split('\n');
+  const maskedLines = maskFencedCode(content).split('\n');
 
   for (const keyword of keywordList) {
     const keywordLower = keyword.toLowerCase();
-    const lines = content.split('\n');
     const relevantLines: string[] = [];
     let inRelevantSection = false;
     let sectionDepth = 0;
 
-    for (const line of lines) {
-      const headerMatch = line.match(/^(#{1,6})\s+(.+)/);
+    for (const [i, line] of lines.entries()) {
+      const headerMatch = maskedLines[i].match(/^(#{1,6})\s+(.+)/);
       if (headerMatch) {
         const depth = headerMatch[1].length;
         const title = headerMatch[2].toLowerCase();
