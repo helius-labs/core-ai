@@ -43,7 +43,7 @@ export const ACTION_SUMMARIES: Record<ActionName, string> = {
   getAssetProofBatch: 'Merkle proofs for up to 1,000 compressed NFTs.',
   getSignaturesForAsset: 'Signatures of the transactions that touched one asset.',
   getNftEditions: 'Edition prints of a master NFT.',
-  getTokenHolders: 'Top 20 holders of a token, with raw balances. About 20 credits.',
+  getTokenHolders: 'Top 20 holders of a token, with raw balances. About 12 credits.',
 
   // heliusTransaction
   parseTransactions: 'Decode transactions by signature into type, instructions, transfers, fees, and errors. showRaw adds raw instruction data. 10 credits per 100 signatures on mainnet.',

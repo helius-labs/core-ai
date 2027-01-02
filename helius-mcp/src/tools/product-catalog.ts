@@ -248,7 +248,7 @@ export const PRODUCT_CATALOG: Record<string, CatalogProduct> = {
   'token-holders': {
     name: 'Token Holders',
     mcpTools: ['getTokenHolders'],
-    creditCostPerCall: '20 credits',
+    creditCostPerCall: '12 credits',
     minimumPlan: 'agent',
     docKey: 'das',
     referenceFile: 'references/das.md',

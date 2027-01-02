@@ -85,11 +85,27 @@ export async function tokenHoldersCommand(mint: string, options: BalanceOptions 
     const addrErr = validateAddress(mint);
     if (addrErr) exitWithError("INVALID_ADDRESS", addrErr, undefined, !!options.json);
     const helius = await setupClient(spinner, options, "Fetching token holders...");
-    const limit = options.limit ? parseInt(options.limit, 10) : 20;
-    const result = await withRetry(() => helius.getTokenAccounts({ mint, page: 1, limit }), options, spinner) as any;
+    const limit = Math.min(Math.max(parseInt(options.limit ?? "", 10) || 20, 1), 20);
+    const largest = await withRetry(() => helius.raw.getTokenLargestAccounts(toAddress(mint)), options, spinner) as any;
+    const top = largest.value.filter((a: any) => a.amount !== "0").slice(0, limit);
+
+    // getTokenLargestAccounts returns token accounts without their owners, so read those separately
+    let infos: any[] = [];
+    if (top.length > 0) {
+      const addresses = top.map((a: any) => a.address);
+      const result = await withRetry(() => helius.raw.getMultipleAccounts(addresses, { encoding: "jsonParsed" }), options, spinner) as any;
+      infos = result.value.map((a: any) => a?.data?.parsed?.info);
+    }
     spinner?.stop();
 
-    const accounts = result.token_accounts || [];
+    const accounts = top.map((a: any, i: number) => ({
+      address: a.address,
+      mint,
+      owner: infos[i]?.owner,
+      amount: Number(a.amount),
+      delegated_amount: Number(infos[i]?.delegatedAmount?.amount ?? 0),
+      frozen: infos[i]?.state === "frozen",
+    }));
 
     if (options.json) {
       outputJson({ mint, holders: accounts, total: accounts.length });

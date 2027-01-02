@@ -242,7 +242,7 @@ export function registerStakingTools(registry: ActionRegistry) {
     'PREFER getWithdrawableAmount to check withdrawal eligibility for a specific stake account. ' +
     'Returns stake account addresses, delegated amounts, and activation status (active, deactivating, or inactive). ' +
     'Does not require a keypair — any wallet address can be queried. ' +
-    'Credit cost: ~10 credits (getProgramAccounts).',
+    'Credit cost: ~11 credits (getProgramAccounts + getEpochInfo).',
     {
       wallet: z.string().optional().describe(
         'Wallet address to query Helius stake accounts for (base58 encoded). Defaults to the MCP wallet if omitted and a keypair is configured.'
@@ -287,6 +287,7 @@ export function registerStakingTools(registry: ActionRegistry) {
         }
 
         const U64_MAX = '18446744073709551615';
+        const { epoch: currentEpoch } = await (helius as any).getEpochInfo();
         const lines: string[] = [`**Helius Stake Accounts for \`${walletAddress}\`**\n`];
 
         for (const account of accounts) {
@@ -303,7 +304,8 @@ export function registerStakingTools(registry: ActionRegistry) {
               status = 'Active';
               details = `Activation epoch: ${delegation.activationEpoch}`;
             } else {
-              status = 'Deactivating';
+              // Stake is still cooling down during its deactivation epoch
+              status = BigInt(deactivationEpoch) < BigInt(currentEpoch) ? 'Inactive' : 'Deactivating';
               details = `Deactivation epoch: ${deactivationEpoch}`;
             }
           } else {
