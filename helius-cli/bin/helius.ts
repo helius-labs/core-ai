@@ -487,7 +487,7 @@ Examples:
 program
   .command("token-holders <mint>")
   .description("Get top holders of a token")
-  .option("--limit <n>", "Max holders to return")
+  .option("--limit <n>", "Max holders to return (1-20, default 20)")
   .option("--json", "Output in JSON format")
   .addHelpText('after', `
 Examples:

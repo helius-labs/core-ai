@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   getAssetsByOwner: vi.fn(),
   searchAssets: vi.fn(),
+  getTokenLargestAccounts: vi.fn(),
+  getMultipleAccounts: vi.fn(),
 }));
 
 vi.mock("../lib/helius.js", () => ({
@@ -10,6 +12,10 @@ vi.mock("../lib/helius.js", () => ({
   setupClient: vi.fn(async () => ({
     getAssetsByOwner: h.getAssetsByOwner,
     searchAssets: h.searchAssets,
+    raw: {
+      getTokenLargestAccounts: h.getTokenLargestAccounts,
+      getMultipleAccounts: h.getMultipleAccounts,
+    },
   })),
 }));
 
@@ -21,7 +27,7 @@ vi.mock("ora", () => {
   return { default: make };
 });
 
-import { tokensCommand } from "./balance.js";
+import { tokensCommand, tokenHoldersCommand } from "./balance.js";
 
 const WALLET = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -135,5 +141,51 @@ describe("tokensCommand", () => {
       tokens: [],
       total: 0,
     });
+  });
+});
+
+describe("tokenHoldersCommand", () => {
+  const holder = (owner: string, extra = {}) => ({ data: { parsed: { info: { owner, state: "initialized", ...extra } } } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.getTokenLargestAccounts.mockResolvedValue({
+      value: [
+        { address: "AccountA", amount: "900" },
+        { address: "AccountB", amount: "50" },
+        { address: "AccountC", amount: "0" },
+      ],
+    });
+    h.getMultipleAccounts.mockImplementation(async (addresses: string[]) => ({
+      value: addresses.map((a) => a === "AccountA" ? holder("OwnerA", { state: "frozen" }) : holder("OwnerB", { delegatedAmount: { amount: "7" } })),
+    }));
+  });
+
+  it("lists the owners of the largest token accounts", async () => {
+    const res = await capture(() => tokenHoldersCommand(USDC_MINT, { json: true }));
+    expect(h.getTokenLargestAccounts).toHaveBeenCalledWith(USDC_MINT);
+    expect(h.getMultipleAccounts).toHaveBeenCalledWith(["AccountA", "AccountB"], { encoding: "jsonParsed" });
+    expect(res.json.data).toEqual({
+      mint: USDC_MINT,
+      holders: [
+        { address: "AccountA", mint: USDC_MINT, owner: "OwnerA", amount: 900, delegated_amount: 0, frozen: true },
+        { address: "AccountB", mint: USDC_MINT, owner: "OwnerB", amount: 50, delegated_amount: 7, frozen: false },
+      ],
+      total: 2,
+    });
+  });
+
+  it("applies --limit, and ignores one that is not a number", async () => {
+    const one = await capture(() => tokenHoldersCommand(USDC_MINT, { json: true, limit: "1" }));
+    expect(one.json.data.holders.map((a: { owner: string }) => a.owner)).toEqual(["OwnerA"]);
+    const all = await capture(() => tokenHoldersCommand(USDC_MINT, { json: true, limit: "abc" }));
+    expect(all.json.data.total).toBe(2);
+  });
+
+  it("reports a token nobody holds", async () => {
+    h.getTokenLargestAccounts.mockResolvedValue({ value: [] });
+    const res = await capture(() => tokenHoldersCommand(USDC_MINT));
+    expect(res.raw).toContain("No token holders found.");
+    expect(h.getMultipleAccounts).not.toHaveBeenCalled();
   });
 });
